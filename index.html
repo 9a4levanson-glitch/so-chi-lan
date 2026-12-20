@@ -615,16 +615,21 @@ $('role').textContent='Đang tải…';
   try{isAdmin=!!(await user?.isOwner())||!!(await user?.canEdit())}catch(e){}
   try{isRoot=!!(await user?.isOwner())}catch(e){}
   try{const p=await user?.me();if(ROOT_EMAILS.includes(String(p?.email||'').trim().toLowerCase())){isRoot=true;isAdmin=true}}catch(e){}
+  const daysQuery=db.collection('days').orderBy('date','desc').limit(1000);
   const timer=setTimeout(async()=>{
     const s=$('status');s.hidden=false;
-    s.textContent='Đang kiểm tra kết nối máy chủ Firestore… Số đang nhập vẫn được giữ trên máy.';
+    s.textContent='Đang tải sổ ngày trực tiếp từ máy chủ Firestore… Số đang nhập vẫn được giữ trên máy.';
     try{
-      await db.collection('days').limit(1).get({source:'server'});
-      s.textContent='Máy chủ Firestore đã phản hồi nhưng ứng dụng chưa nhận được dữ liệu đồng bộ. Hãy tải lại trang sau ít phút; dữ liệu đang nhập vẫn ở trên máy.';
+      const snap=await daysQuery.get({source:'server'});
+      const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});
+      records=r;loaded=true;clearTimeout(timer);
+      openDate(cur.date);setStatus();if(!$('v-log').hidden)renderLog();
+      s.hidden=false;s.textContent='Đã tải dữ liệu sổ ngày từ máy chủ. Ứng dụng đang tiếp tục theo dõi thay đổi mới.';
+      toast('Đã tải dữ liệu chung từ máy chủ');
     }catch(e){
       const code=(e&&e.code)||'unknown';
-      s.textContent='Không đọc được máy chủ Firestore ('+code+'). Kiểm tra quyền truy cập và cấu hình Firebase. Số đang nhập vẫn được giữ trên máy, chưa lên sổ.';
-      console.error('Firestore server diagnostic',e);
+      s.textContent='Không tải được sổ ngày từ máy chủ ('+code+'). Dữ liệu đang nhập vẫn được giữ trên máy, chưa lên sổ.';
+      console.error('Firestore server bootstrap',e);
     }
   },10000);
   db.doc('app/config').onSnapshot(snap=>{
@@ -632,7 +637,8 @@ $('role').textContent='Đang tải…';
     if(d){cfg={...DEF,...(d.settings||{}),targets:{...DEF.targets,...(d.settings?.targets||{})},caps:{...DEF.caps,...(d.settings?.caps||{})}};members={...(d.members||{})}}
     applyRole();if(!$('v-set').hidden)renderSet();
   },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc cấu hình/quyền Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Kiểm tra quyền app/config và Firestore Rules.';console.error('app/config listener',e)});
-  db.collection('days').orderBy('date','desc').limit(1000).onSnapshot(snap=>{
+  daysQuery.onSnapshot(snap=>{
+    if(snap.metadata.fromCache&&loaded)return; // Không để cache cũ ghi đè dữ liệu đã tải từ máy chủ.
     if(!snap.metadata.fromCache)clearTimeout(timer);
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});records=r;
     if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ')}
