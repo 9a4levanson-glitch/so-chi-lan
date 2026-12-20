@@ -615,7 +615,18 @@ $('role').textContent='Đang tải…';
   try{isAdmin=!!(await user?.isOwner())||!!(await user?.canEdit())}catch(e){}
   try{isRoot=!!(await user?.isOwner())}catch(e){}
   try{const p=await user?.me();if(ROOT_EMAILS.includes(String(p?.email||'').trim().toLowerCase())){isRoot=true;isAdmin=true}}catch(e){}
-  const timer=setTimeout(()=>{const s=$('status');s.hidden=false;s.textContent='Chưa tải được dữ liệu chung, kiểm tra mạng. Số đang nhập được giữ trên máy, chưa lên sổ.'},10000);
+  const timer=setTimeout(async()=>{
+    const s=$('status');s.hidden=false;
+    s.textContent='Đang kiểm tra kết nối máy chủ Firestore… Số đang nhập vẫn được giữ trên máy.';
+    try{
+      await db.collection('days').limit(1).get({source:'server'});
+      s.textContent='Máy chủ Firestore đã phản hồi nhưng ứng dụng chưa nhận được dữ liệu đồng bộ. Hãy tải lại trang sau ít phút; dữ liệu đang nhập vẫn ở trên máy.';
+    }catch(e){
+      const code=(e&&e.code)||'unknown';
+      s.textContent='Không đọc được máy chủ Firestore ('+code+'). Kiểm tra quyền truy cập và cấu hình Firebase. Số đang nhập vẫn được giữ trên máy, chưa lên sổ.';
+      console.error('Firestore server diagnostic',e);
+    }
+  },10000);
   db.doc('app/config').onSnapshot(snap=>{
     const d=snap.exists?snap.data():null;
     if(d){cfg={...DEF,...(d.settings||{}),targets:{...DEF.targets,...(d.settings?.targets||{})},caps:{...DEF.caps,...(d.settings?.caps||{})}};members={...(d.members||{})}}
