@@ -193,6 +193,7 @@ window.claude = {
     if (String(FIREBASE_CONFIG.apiKey).startsWith('DÁN')) return null; // chưa cấu hình: chạy trên máy này
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     const auth = firebase.auth(), fs = firebase.firestore();
+    try { fs.settings({experimentalForceLongPolling:true, useFetchStreams:false, merge:true}); } catch(e) {}
     try { await fs.enablePersistence({synchronizeTabs:true}); } catch(e) {}
     const u = await new Promise(res => {
       const off = auth.onAuthStateChanged(x => { if (x) { off(); res(x); } else showLogin(auth, res); });
@@ -623,7 +624,7 @@ $('role').textContent='Đang tải…';
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});records=r;
     if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ')}
     setStatus();if(!$('v-log').hidden)renderLog();
-  },()=>{clearTimeout(timer)});
+  },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
   db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id&&typeof v.date==='string')r[v.id]=v});debts=r;
     if(!$('v-debt').hidden)renderDebt();
