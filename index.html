@@ -311,7 +311,7 @@ function update(){
   else if(c.short>0)m.push(`<div class="msg">Tiền mặt không đủ để chia đủ ${vnd(cfg.float)}: còn thiếu <b>${vnd(c.short)}</b>. Hãy đổi thêm tiền lẻ.</div>`);
   else m.push('<div class="msg ok">Đã chia đủ '+vnd(cfg.float)+'. Dòng màu cam là mệnh giá phải để nhiều hơn mức thường, do mệnh giá khác bị thiếu.</div>');
   $('keepMsg').innerHTML=m.join('');
-  ls.set('draft:'+cur.date,cur);
+  ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:!opening}));
   if(typeof queueSave==='function'&&!opening)queueSave();
 }
 function setStatus(){
@@ -323,20 +323,22 @@ function setStatus(){
   else if(r)t='Đã có sổ ngày này. Mọi thay đổi được tự động lưu.';
   s.hidden=!t;s.textContent=t;
   if(r&&r.by&&user){user.profiles([r.by]).then(ps=>{const n=ps?.[r.by]?.name;if(n&&cur.date===r.date){s.hidden=false;s.textContent=(t?t+' ':'')+'Người lưu: '+n+'.'}}).catch(()=>{})}
-  if(!saveTimer&&!saving)$('save').textContent=r?'Đã lưu · tự động lưu khi sửa':'Lưu ngay · tự động lưu khi nhập';
+  if(!saveTimer&&!saving)$('save').textContent=(db&&!loaded)?'Chưa kết nối · CHƯA lưu lên sổ':(r?'Đã lưu · tự động lưu khi sửa':'Lưu ngay · tự động lưu khi nhập');
 }
 let opening=false;
 function openDate(d){
   if(typeof flush==='function'&&saveTimer)flush();
   $('date').value=d;opening=true;
   const r=records[d],dr=ls.get('draft:'+d);
-  cur=r?JSON.parse(JSON.stringify({date:d,counts:r.counts,bank:r.bank||0,others:r.others||[],note:r.note||'',goods:r.goods||[]})):(dr&&dr.date===d?dr:blank(d));
+  const pend=dr&&dr.date===d&&dr.dirty;
+  cur=pend?JSON.parse(JSON.stringify(dr)):(r?JSON.parse(JSON.stringify({date:d,counts:r.counts,bank:r.bank||0,others:r.others||[],note:r.note||'',goods:r.goods||[]})):(dr&&dr.date===d?dr:blank(d)));
+  delete cur.dirty;
   DEN.forEach(x=>cur.counts[x]=cur.counts[x]||0);
   cur.goods=padG(cur.goods);
-  openedExisting=!!r;editedOnce=false;if(r)lastSaved[d]=key(r);
+  openedExisting=!!r;editedOnce=false;if(r&&!pend)lastSaved[d]=key(r);
   fillForm();opening=false;setStatus();
   if(!$('v-debt').hidden)renderDebt();
-  if(!r&&dr&&dr.date===d)queueSave();
+  if(pend||(!r&&dr&&dr.date===d))queueSave();
 }
 
 /* ---- sổ ngày ---- */
@@ -434,7 +436,7 @@ const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
 let saveTimer=null,saving=false,again=null,lastSaved={},openedExisting=false,editedOnce=false;
 function saveLbl(t){$('save').textContent=t}
-function queueSave(){if(!canSaveDate(cur.date)||(db&&!loaded))return;clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(flush,1500)}
+function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(flush,1500)}
 function flush(){clearTimeout(saveTimer);saveTimer=null;if(!canSaveDate(cur.date)||(db&&!loaded))return Promise.resolve();return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
   const k=key(r),prev=records[r.date];
@@ -449,13 +451,14 @@ async function persist(r){
     if(db)await db.doc('days/'+r.date).set(rec);
     records[r.date]=rec;if(!db)ls.set('local:days',records);
     lastSaved[r.date]=k;if(r.date===cur.date&&openedExisting)editedOnce=true;
+    if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false}));
     const t=new Date();saveLbl('Đã tự lưu lúc '+pad(t.getHours())+':'+pad(t.getMinutes()));
     $('del').hidden=!(role==='manager'&&records[cur.date]);
   }catch(e){saveLbl('Chưa lưu được, bấm để thử lại');toast(e&&e.code==='invalid_argument'?'Bạn chưa có quyền ghi dữ liệu':'Lưu không được, kiểm tra mạng')}
   saving=false;
   if(again){const a=again;again=null;persist(a)}
 }
-$('save').onclick=async()=>{if(!canSave())return;lastSaved[cur.date]=null;await flush();if(records[cur.date])toast('Đã lưu sổ '+fmtDate(cur.date))};
+$('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa có mạng, chưa lưu được lên sổ');return}lastSaved[cur.date]=null;await flush();if(records[cur.date])toast('Đã lưu sổ '+fmtDate(cur.date))};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 addEventListener('pagehide',()=>flush());
 addEventListener('beforeunload',()=>{flush()});
@@ -609,7 +612,7 @@ $('role').textContent='Đang tải…';
   try{isAdmin=!!(await user?.isOwner())||!!(await user?.canEdit())}catch(e){}
   try{isRoot=!!(await user?.isOwner())}catch(e){}
   try{const p=await user?.me();if(ROOT_EMAILS.includes(String(p?.email||'').trim().toLowerCase())){isRoot=true;isAdmin=true}}catch(e){}
-  const timer=setTimeout(()=>{const s=$('status');s.hidden=false;s.textContent='Chưa tải được dữ liệu chung, kiểm tra mạng.'},10000);
+  const timer=setTimeout(()=>{const s=$('status');s.hidden=false;s.textContent='Chưa tải được dữ liệu chung, kiểm tra mạng. Số đang nhập được giữ trên máy, chưa lên sổ.'},10000);
   db.doc('app/config').onSnapshot(snap=>{
     const d=snap.exists?snap.data():null;
     if(d){cfg={...DEF,...(d.settings||{}),targets:{...DEF.targets,...(d.settings?.targets||{})},caps:{...DEF.caps,...(d.settings?.caps||{})}};members={...(d.members||{})}}
@@ -618,7 +621,7 @@ $('role').textContent='Đang tải…';
   db.collection('days').orderBy('date','desc').limit(1000).onSnapshot(snap=>{
     if(!snap.metadata.fromCache)clearTimeout(timer);
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});records=r;
-    if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date)}
+    if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ')}
     setStatus();if(!$('v-log').hidden)renderLog();
   },()=>{clearTimeout(timer)});
   db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{

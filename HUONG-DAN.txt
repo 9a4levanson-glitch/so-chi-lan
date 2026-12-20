@@ -1,0 +1,14 @@
+SỔ CỦA CHỊ LAN - CHẠY TRÊN GITHUB PAGES + FIREBASE
+
+FILE: index.html (app), firebase-config.js (dán thông tin Firebase), import.html (nhập dữ liệu cũ, dùng 1 lần), firestore.rules (luật bảo mật)
+
+BƯỚC 1. Firebase: console.firebase.google.com > Add project > đặt tên > tạo.
+BƯỚC 2. Build > Firestore Database > Create database > chế độ Production > chọn vùng (asia-southeast1) > Enable.
+BƯỚC 3. Build > Authentication > Get started > Google > Enable > chọn email hỗ trợ > Save.
+BƯỚC 4. Project settings (bánh răng) > Your apps > biểu tượng </> (Web) > đặt tên > Register. Copy đoạn firebaseConfig, dán vào firebase-config.js.
+BƯỚC 5. Firestore > Rules > xoá hết, dán nội dung firestore.rules > Publish.
+BƯỚC 6. github.com > New repository > tên (vd so-chi-lan) > Public > Create. Add file > Upload files > tải lên index.html, firebase-config.js, import.html > Commit.
+BƯỚC 7. Repo > Settings > Pages > Source: Deploy from a branch > Branch: main, thư mục / (root) > Save. Chờ 1-2 phút, link: https://TÊN-GITHUB.github.io/so-chi-lan/
+BƯỚC 8. Firebase > Authentication > Settings > Authorized domains > Add domain > TÊN-GITHUB.github.io
+BƯỚC 9. Mở link/import.html > bấm nút nhập dữ liệu (bằng email toàn quyền) > thấy "XONG".
+BƯỚC 10. Mở link chính, đăng nhập Google, kiểm tra sổ. Vào Cài đặt > thêm nhân viên (họ phải mở app đăng nhập Google 1 lần trước).
