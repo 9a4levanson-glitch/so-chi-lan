@@ -592,7 +592,12 @@ if(0)$('v-debt').addEventListener('click',async e=>{
 });
 
 /* ---- khởi động 2 ---- */
+function isRootAccount(){
+  const email=String(firebase.auth().currentUser?.email||'').trim().toLowerCase();
+  return FB_ROOTS.includes(email);
+}
 function applyRole(){
+  if(isRootAccount()){isRoot=true;isAdmin=true;}
   const mine=members[me];
   role=isAdmin?'manager':(mine||'view');
   if(isRoot)role='manager';
@@ -614,7 +619,8 @@ $('role').textContent='Đang tải…';
   try{me=await user?.id()}catch(e){}
   try{isAdmin=!!(await user?.isOwner())||!!(await user?.canEdit())}catch(e){}
   try{isRoot=!!(await user?.isOwner())}catch(e){}
-  try{const p=await user?.me();if(ROOT_EMAILS.includes(String(p?.email||'').trim().toLowerCase())){isRoot=true;isAdmin=true}}catch(e){}
+  try{const p=await user?.me();const email=String(p?.email||firebase.auth().currentUser?.email||'').trim().toLowerCase();if(FB_ROOTS.includes(email)){isRoot=true;isAdmin=true}}catch(e){}
+  if(isRootAccount()){isRoot=true;isAdmin=true;}
   const daysQuery=db.collection('days').orderBy('date','desc').limit(1000);
   const timer=setTimeout(async()=>{
     const s=$('status');s.hidden=false;
