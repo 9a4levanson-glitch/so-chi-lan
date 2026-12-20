@@ -92,6 +92,8 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
 <header>
   <h1>Sổ của chị Lan</h1>
   <span class="chip" id="role">Đang tải…</span>
+  <span id="accountEmail" class="muted" hidden style="font-size:12px;max-width:100%;overflow-wrap:anywhere"></span>
+  <button id="accountBtn" hidden style="min-height:36px;padding:0 10px;font-size:14px">Đăng xuất</button>
   <div class="datebar"><button id="prev" aria-label="Ngày trước">‹</button><input type="date" id="date"><button id="next" aria-label="Ngày sau">›</button></div>
 </header>
 
@@ -199,6 +201,7 @@ window.claude = {
       const off = auth.onAuthStateChanged(x => { if (x) { off(); res(x); } else showLogin(auth, res); });
     });
     document.getElementById('fbLogin')?.remove();
+    renderAccountControls(auth,u);
     try { await fs.doc('users/'+u.uid).set({name:u.displayName||u.email, email:(u.email||'').toLowerCase(), at:Date.now()}, {merge:true}); }
     catch(e) { console.warn('Không cập nhật được hồ sơ người dùng:', e && (e.code||e.message)); }
     if (name === 'db') return fs;
@@ -214,6 +217,20 @@ window.claude = {
     };
   }
 };
+function renderAccountControls(auth,u){
+  const email=document.getElementById('accountEmail');
+  const btn=document.getElementById('accountBtn');
+  if(email){email.textContent=u?.email||'Đã đăng nhập';email.hidden=false;}
+  if(btn){
+    btn.hidden=false;
+    btn.onclick=async()=>{
+      if(!confirm('Đăng xuất khỏi tài khoản '+(u?.email||'này')+'?')) return;
+      btn.disabled=true;btn.textContent='Đang đăng xuất…';
+      try{await auth.signOut();window.location.reload();}
+      catch(e){btn.disabled=false;btn.textContent='Đăng xuất';alert('Không đăng xuất được: '+(e.code||e.message));}
+    };
+  }
+}
 function showLogin(auth, res){
   if (document.getElementById('fbLogin')) return;
   const d = document.createElement('div'); d.id='fbLogin';
