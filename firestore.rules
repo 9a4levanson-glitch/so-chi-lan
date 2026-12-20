@@ -1,9 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
-    }
+    function signedIn() { return request.auth != null; }
 
     function isRoot() {
       return signedIn()
@@ -22,18 +20,18 @@ service cloud.firestore {
     function isMember() {
       return signedIn()
         && hasConfig()
-        && request.auth.uid in get(/databases/$(database)/documents/app/config).data.members.keys()
-        && get(/databases/$(database)/documents/app/config).data.members[request.auth.uid] in ['manager', 'staff'];
+        && request.auth.uid in get(/databases/$(database)/documents/app/config).data.members.keys();
     }
 
-    function isManager() {
-      return isRoot()
-        || (isMember()
-          && get(/databases/$(database)/documents/app/config).data.members[request.auth.uid] == 'manager');
+    function memberRole() {
+      return get(/databases/$(database)/documents/app/config).data.members[request.auth.uid];
+    }
+
+    function canWriteBusinessData() {
+      return isRoot() || (isMember() && memberRole() in ['manager', 'staff']);
     }
 
     match /users/{uid} {
-      // Hồ sơ chỉ dùng để chủ app tìm tài khoản đã đăng nhập và hiện tên thành viên.
       allow read: if signedIn();
       allow create, update: if signedIn() && request.auth.uid == uid;
       allow delete: if isRoot() && uid != request.auth.uid;
@@ -46,13 +44,12 @@ service cloud.firestore {
 
     match /days/{id} {
       allow read: if isRoot() || isMember();
-      // Quản lý/chủ app được sửa mọi ngày; nhân viên chỉ được ghi ngày đang thao tác
-      // theo giới hạn giao diện. Không mở quyền cho tài khoản chưa được thêm vào members.
-      allow create, update, delete: if isRoot() || isMember();
+      allow create, update, delete: if canWriteBusinessData();
     }
 
     match /debts/{id} {
-      allow read, write: if isRoot() || isMember();
+      allow read: if isRoot() || isMember();
+      allow create, update, delete: if canWriteBusinessData();
     }
   }
 }
