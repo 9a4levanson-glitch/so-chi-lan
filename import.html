@@ -20,10 +20,22 @@ document.getElementById('go').onclick=async()=>{
     if(!u){u=(await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())).user}
     log('Đã đăng nhập: '+u.email);
     const ids=Object.keys(DATA.days);
-    for(let i=0;i<ids.length;i+=400){const b=fs.batch();ids.slice(i,i+400).forEach(id=>b.set(fs.doc('days/'+id),DATA.days[id]));await b.commit()}
-    log('Đã nhập '+ids.length+' ngày sổ.');
-    await fs.doc('app/config').set({settings:DATA.settings},{merge:true});
-    log('Đã nhập cài đặt (tiền để lại, % lợi nhuận, mức tiền lẻ).');
+    const refs=ids.map(id=>fs.doc('days/'+id));
+    const existing=await Promise.all(refs.map(ref=>ref.get()));
+    const missing=ids.map((id,i)=>({id,exists:existing[i].exists})).filter(x=>!x.exists).map(x=>x.id);
+    for(let i=0;i<missing.length;i+=400){
+      const b=fs.batch();
+      missing.slice(i,i+400).forEach(id=>b.set(fs.doc('days/'+id),DATA.days[id]));
+      await b.commit();
+    }
+    const skipped=ids.length-missing.length;
+    log('Đã nhập '+missing.length+' ngày mới; giữ nguyên '+skipped+' ngày đã có trên Firebase.');
+    const cfgRef=fs.doc('app/config');
+    await fs.runTransaction(async tx=>{
+      const snap=await tx.get(cfgRef);
+      if(!snap.exists || !snap.data().settings) tx.set(cfgRef,{settings:DATA.settings},{merge:true});
+    });
+    log('Đã kiểm tra cài đặt: chỉ thêm nếu Firebase chưa có cài đặt, không ghi đè cài đặt hiện tại.');
     log('\nXONG. Mở app chính để kiểm tra, rồi có thể xoá file import.html khỏi GitHub.');
   }catch(e){log('Lỗi: '+(e.code||'')+' '+e.message)}
 };

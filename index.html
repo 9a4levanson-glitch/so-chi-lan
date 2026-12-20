@@ -146,7 +146,7 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
   <button class="pri" id="saveSet" style="width:100%;margin-top:10px">Lưu cài đặt</button>
   <h2>Người dùng và quyền</h2>
   <div class="card">
-    <p class="muted" style="margin-top:0"><b>Tài khoản gốc</b>: chủ app, lethuylan021172@gmail.com và thai99cpr@gmail.com, luôn có toàn quyền. <b>Quản lý</b>: nhập, sửa, xoá mọi ngày. <b>Nhân viên</b>: chỉ nhập và lưu ngày hôm nay. Người chưa được cấp quyền chỉ xem.</p>
+    <p class="muted" style="margin-top:0"><b>Tài khoản gốc</b>: chủ app, lethuylan021172@gmail.com, thai99cpr@gmail.com và 9a4levanson@gmail.com, luôn có toàn quyền. <b>Quản lý</b>: nhập, sửa, xoá mọi ngày. <b>Nhân viên</b>: chỉ nhập và lưu ngày hôm nay. Người chưa được cấp quyền chỉ xem.</p>
     <div id="members"></div>
     <label class="lbl" for="find">Thêm người (gõ tên hoặc email)</label>
     <input id="find" autocomplete="off" placeholder="Tìm người…">
@@ -199,13 +199,14 @@ window.claude = {
       const off = auth.onAuthStateChanged(x => { if (x) { off(); res(x); } else showLogin(auth, res); });
     });
     document.getElementById('fbLogin')?.remove();
-    await fs.doc('users/'+u.uid).set({name:u.displayName||u.email, email:(u.email||'').toLowerCase(), at:Date.now()}, {merge:true});
+    try { await fs.doc('users/'+u.uid).set({name:u.displayName||u.email, email:(u.email||'').toLowerCase(), at:Date.now()}, {merge:true}); }
+    catch(e) { console.warn('Không cập nhật được hồ sơ người dùng:', e && (e.code||e.message)); }
     if (name === 'db') return fs;
     const email = (u.email||'').toLowerCase();
     return {
       id: async()=>u.uid,
       isOwner: async()=>FB_ROOTS.includes(email),
-      canEdit: async()=>false,
+      canEdit: async()=>false, // Chỉ tài khoản gốc được quản lý cài đặt và cấp quyền
       me: async()=>({id:u.uid,name:u.displayName||email,email}),
       profiles: async ids=>{const o={};await Promise.all((ids||[]).map(async id=>{try{const d=await fs.doc('users/'+id).get();if(d.exists)o[id]=d.data()}catch(e){}}));return o},
       search: async q=>{const sn=await fs.collection('users').limit(200).get();const t=String(q||'').toLowerCase();
@@ -441,10 +442,10 @@ function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('C
 function flush(){clearTimeout(saveTimer);saveTimer=null;if(!canSaveDate(cur.date)||(db&&!loaded))return Promise.resolve();return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
   const k=key(r),prev=records[r.date];
-  if(lastSaved[r.date]===k){saveLbl(prev?'Đã lưu':'Lưu ngay');return}
+  if(lastSaved[r.date]===k){saveLbl(prev?'Đã lưu':'Lưu ngay');return true}
   const c=calc(r);
-  if(!prev&&c.total===0&&!gSum(r)&&!r.note){saveLbl('Lưu ngay');return}
-  if(saving){again=r;return}
+  if(!prev&&c.total===0&&!gSum(r)&&!r.note){saveLbl('Lưu ngay');return true}
+  if(saving){again=r;return false}
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
   const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
@@ -455,11 +456,12 @@ async function persist(r){
     if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false}));
     const t=new Date();saveLbl('Đã tự lưu lúc '+pad(t.getHours())+':'+pad(t.getMinutes()));
     $('del').hidden=!(role==='manager'&&records[cur.date]);
-  }catch(e){saveLbl('Chưa lưu được, bấm để thử lại');toast(e&&e.code==='invalid_argument'?'Bạn chưa có quyền ghi dữ liệu':'Lưu không được, kiểm tra mạng')}
+    return true;
+  }catch(e){saveLbl('Chưa lưu được, bấm để thử lại');toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));return false}
   saving=false;
   if(again){const a=again;again=null;persist(a)}
 }
-$('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa có mạng, chưa lưu được lên sổ');return}lastSaved[cur.date]=null;await flush();if(records[cur.date])toast('Đã lưu sổ '+fmtDate(cur.date))};
+$('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa tải được dữ liệu chung; chưa thể lưu an toàn');return}lastSaved[cur.date]=null;const ok=await flush();if(ok)toast('Đã lưu sổ '+fmtDate(cur.date))};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 addEventListener('pagehide',()=>flush());
 addEventListener('beforeunload',()=>{flush()});
@@ -618,7 +620,7 @@ $('role').textContent='Đang tải…';
     const d=snap.exists?snap.data():null;
     if(d){cfg={...DEF,...(d.settings||{}),targets:{...DEF.targets,...(d.settings?.targets||{})},caps:{...DEF.caps,...(d.settings?.caps||{})}};members={...(d.members||{})}}
     applyRole();if(!$('v-set').hidden)renderSet();
-  },()=>{});
+  },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc cấu hình/quyền Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Kiểm tra quyền app/config và Firestore Rules.';console.error('app/config listener',e)});
   db.collection('days').orderBy('date','desc').limit(1000).onSnapshot(snap=>{
     if(!snap.metadata.fromCache)clearTimeout(timer);
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});records=r;
@@ -628,7 +630,7 @@ $('role').textContent='Đang tải…';
   db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id&&typeof v.date==='string')r[v.id]=v});debts=r;
     if(!$('v-debt').hidden)renderDebt();
-  },()=>{});
+  },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc sổ nợ Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'.';console.error('debts listener',e)});
 })();
 }
 </script>

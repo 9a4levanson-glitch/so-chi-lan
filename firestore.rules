@@ -2,23 +2,54 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+
     function isRoot() {
-      return signedIn() && request.auth.token.email_verified == true &&
-        request.auth.token.email in ['lethuylan021172@gmail.com','thai99cpr@gmail.com','9a4levanson@gmail.com'];
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'lethuylan021172@gmail.com',
+          'thai99cpr@gmail.com',
+          '9a4levanson@gmail.com'
+        ];
     }
+
+    function hasConfig() {
+      return exists(/databases/$(database)/documents/app/config);
+    }
+
     function isMember() {
-      return signedIn() && exists(/databases/$(database)/documents/app/config) &&
-        (request.auth.uid in get(/databases/$(database)/documents/app/config).data.members);
+      return signedIn()
+        && hasConfig()
+        && request.auth.uid in get(/databases/$(database)/documents/app/config).data.members.keys();
     }
+
+    function memberRole() {
+      return get(/databases/$(database)/documents/app/config).data.members[request.auth.uid];
+    }
+
+    function canWriteBusinessData() {
+      return isRoot() || (isMember() && memberRole() in ['manager', 'staff']);
+    }
+
     match /users/{uid} {
       allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow delete: if isRoot() && uid != request.auth.uid;
     }
+
     match /app/config {
       allow read: if isRoot() || isMember();
-      allow write: if isRoot();
+      allow create, update, delete: if isRoot();
     }
-    match /days/{id}  { allow read, write: if isRoot() || isMember(); }
-    match /debts/{id} { allow read, write: if isRoot() || isMember(); }
+
+    match /days/{id} {
+      allow read: if isRoot() || isMember();
+      allow create, update, delete: if canWriteBusinessData();
+    }
+
+    match /debts/{id} {
+      allow read: if isRoot() || isMember();
+      allow create, update, delete: if canWriteBusinessData();
+    }
   }
 }
