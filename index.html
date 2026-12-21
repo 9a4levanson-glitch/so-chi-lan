@@ -355,7 +355,7 @@ function update(){
   else if(c.short>0)m.push(`<div class="msg">Tiền mặt không đủ để chia đủ ${vnd(cfg.float)}: còn thiếu <b>${vnd(c.short)}</b>. Hãy đổi thêm tiền lẻ.</div>`);
   else m.push('<div class="msg ok">Đã chia đủ '+vnd(cfg.float)+'. Dòng màu cam là mệnh giá phải để nhiều hơn mức thường, do mệnh giá khác bị thiếu.</div>');
   $('keepMsg').innerHTML=m.join('');
-  if(!opening)ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true}));
+  if(!opening)ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
   if(typeof queueSave==='function'&&!opening)queueSave();
 }
 function setStatus(){
@@ -380,10 +380,10 @@ function openDate(d){
   delete cur.dirty;
   DEN.forEach(x=>cur.counts[x]=cur.counts[x]||0);
   cur.goods=padG(cur.goods);
-  openedExisting=!!r;editedOnce=false;baseAt[d]=r?(Number(r.at)||0):null;conflicts[d]=!!ls.get('conflict:'+d);if(r&&!pend)lastSaved[d]=key(r);
+  openedExisting=!!r;editedOnce=false;baseAt[d]=r?(Number(r.at)||0):null;conflicts[d]=!!ls.get('conflict:'+d);if(pend&&db&&loaded){const hasBase=Object.prototype.hasOwnProperty.call(dr,'baseAt');const draftBase=hasBase?dr.baseAt:undefined;const serverBase=r?(Number(r.at)||0):null;if(!hasBase||draftBase!==serverBase){conflicts[d]=true;ls.set('conflict:'+d,true);}}if(r&&!pend)lastSaved[d]=key(r);
   fillForm();opening=false;setStatus();
   if(!$('v-debt').hidden)renderDebt();
-  if(pend||(!r&&dr&&dr.date===d))queueSave();
+  if((pend||(!r&&dr&&dr.date===d))&&!conflicts[d])queueSave();
 }
 
 /* ---- sổ ngày ---- */
@@ -592,7 +592,7 @@ async function persist(r){
     }
     records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
     lastSaved[r.date]=k;saveTimes[r.date]=Date.now();delete saveErrors[r.date];if(r.date===cur.date&&openedExisting)editedOnce=true;
-    if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false}));
+    if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false,baseAt:baseAt[r.date]??null}));
     if(r.date===cur.date&&key(cur)===k)refreshSaveLabel();else if(r.date===cur.date)saveLbl('Có thay đổi mới · đang chờ lưu');
     $('del').hidden=!(role==='manager'&&records[cur.date]);
     return true;
