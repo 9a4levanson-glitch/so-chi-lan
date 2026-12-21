@@ -431,8 +431,10 @@ let undoRec=null;
 async function removeDay(d){
   const r=records[d];if(!r)return;
   const draft=ls.get('draft:'+d);
-  if(d===cur.date&&(saveTimer||(draft&&draft.dirty))){
-    toast('Ngày này còn nội dung chưa lưu. Hãy lưu hoặc xử lý bản nhập trước khi xoá.');
+  // Không chỉ kiểm tra ngày đang mở: ngày khác cũng có thể còn bản nháp offline.
+  // Xóa sổ sẽ xóa draft cùng ngày, vì vậy phải chặn để tránh mất dữ liệu cục bộ.
+  if((draft&&draft.date===d&&draft.dirty)||conflicts[d]||ls.get('conflict:'+d)||(d===cur.date&&saveTimer)){
+    toast('Ngày này còn bản nhập chưa đồng bộ hoặc đang xung đột. Hãy xử lý bản nhập trước khi xoá sổ.');
     return;
   }
   if(db){
