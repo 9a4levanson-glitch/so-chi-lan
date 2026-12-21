@@ -44,3 +44,8 @@ test('service worker registers on the secure production origin', async ({ page }
     return Boolean(await navigator.serviceWorker.getRegistration());
   }), { timeout: 20_000 }).toBe(true);
 });
+
+test('legacy import page containing private business data is not published', async ({ request }) => {
+  const response = await request.get('import.html');
+  expect(response.status()).toBe(404);
+});
