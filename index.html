@@ -559,16 +559,18 @@ function openDate(d){
   // thực tế đã thành công. Ghi nhận trạng thái này trước khi kiểm tra baseAt;
   // nếu không, kiểm tra baseAt cũ bên dưới sẽ bật lại cờ xung đột vừa gỡ.
   const alreadySaved=!!(pend&&r&&key(dr)===key(r));
-  // Khi không có bản nháp đang chờ lưu, bản ghi máy chủ là nguồn chuẩn.
-  // Không được giữ cờ xung đột cũ từ một lần kiểm thử trước và chặn người dùng
-  // ngay khi chỉ mở xem ngày; nháp dirty khác nội dung vẫn được bảo vệ bên dưới.
+  // Khi không có bản nháp đang chờ lưu, snapshot đã tải xong (kể cả ngày
+  // chưa từng có tài liệu) là nguồn chuẩn. Gỡ cờ xung đột cũ còn sót từ kiểm thử.
+  // Bản nháp dirty không đi qua nhánh này và vẫn phải đối chiếu baseAt bên dưới.
   const safeServerOpen=!!(r&&!pend);
+  const safeCleanOpen=!!(!pend&&(!db||loaded));
   cur=pend?JSON.parse(JSON.stringify(dr)):(r?JSON.parse(JSON.stringify({date:d,counts:r.counts,bank:r.bank||0,others:r.others||[],note:r.note||'',goods:r.goods||[]})):(dr&&dr.date===d?dr:blank(d)));
-  if(alreadySaved||safeServerOpen){
+  if(alreadySaved||safeServerOpen||safeCleanOpen){
     conflicts[d]=false;ls.set('conflict:'+d,false);
-    baseAt[d]=Number(r.at)||0;lastSaved[d]=key(r);saveTimes[d]=Date.now();
+    baseAt[d]=r?(Number(r.at)||0):null;
+    if(r){lastSaved[d]=key(r);saveTimes[d]=Date.now();}
     cur.baseAt=baseAt[d];
-    ls.set('draft:'+d,Object.assign({},dr,{dirty:false,baseAt:baseAt[d]}));
+    if(dr&&dr.date===d)ls.set('draft:'+d,Object.assign({},dr,{dirty:false,baseAt:baseAt[d]}));
   }
   delete cur.dirty;
   DEN.forEach(x=>cur.counts[x]=cur.counts[x]||0);
@@ -913,7 +915,10 @@ function preserveCurrentDraft(){
   const hasContent=DEN.some(d=>(+cur.counts?.[d]||0)!==0)||(+cur.bank||0)!==0||clean(cur.others).length>0||!!cur.note||gSum(cur)>0;
   if(!hasContent&&!ls.get('draft:'+cur.date)?.dirty)return;
   try{
-    ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
+    const prior=ls.get('draft:'+cur.date);
+    const waitingForBaseline=!!(db&&!loaded);
+    const preservedBase=waitingForBaseline?'__SO_WAITING_FOR_SERVER_BASELINE__':(prior&&prior.date===cur.date&&prior.dirty&&prior.baseAt==='__SO_WAITING_FOR_SERVER_BASELINE__'?prior.baseAt:(baseAt[cur.date]??null));
+    ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:preservedBase}));
   }catch(e){console.warn('Không thể giữ bản nhập cục bộ:',e&&e.message)}
 }
 function resumePendingDraft(){
