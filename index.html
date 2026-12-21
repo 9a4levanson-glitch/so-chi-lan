@@ -341,7 +341,8 @@ function setStatus(){
   const ok=canSave();
   $('save').disabled=!ok;$('del').hidden=!(role==='manager'&&r);
   let t='';
-  if(!ok)t=role==='staff'?'Nhân viên chỉ lưu được sổ của ngày hôm nay.':'Bạn đang chỉ xem. Nhờ chủ app cấp quyền để nhập sổ.';
+  if(conflicts[cur.date])t='Có xung đột: tài khoản khác vừa sửa ngày này. Bản nhập trên thiết bị đang được giữ lại; chưa thể lưu đè.';
+  else if(!ok)t=role==='staff'?'Nhân viên chỉ lưu được sổ của ngày hôm nay.':'Bạn đang chỉ xem. Nhờ chủ app cấp quyền để nhập sổ.';
   else if(r)t='Đã có sổ ngày này. Mọi thay đổi được tự động lưu.';
   s.hidden=!t;s.textContent=t;
   if(r&&r.by&&user){user.profiles([r.by]).then(ps=>{const n=ps?.[r.by]?.name;if(n&&cur.date===r.date){s.hidden=false;s.textContent=(t?t+' ':'')+'Người lưu: '+n+'.'}}).catch(()=>{})}
