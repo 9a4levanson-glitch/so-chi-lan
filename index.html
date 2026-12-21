@@ -664,6 +664,8 @@ function preserveCurrentDraft(){
   if(!cur||!cur.date||!canSaveDate(cur.date)||conflicts[cur.date])return;
   const k=key(cur);
   if(lastSaved[cur.date]===k)return;
+  const hasContent=DEN.some(d=>(+cur.counts?.[d]||0)!==0)||(+cur.bank||0)!==0||clean(cur.others).length>0||!!cur.note||gSum(cur)>0;
+  if(!hasContent&&!ls.get('draft:'+cur.date)?.dirty)return;
   try{
     ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
   }catch(e){console.warn('Không thể giữ bản nhập cục bộ:',e&&e.message)}
