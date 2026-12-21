@@ -1,5 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
+// Keep the offline-only fixture isolated from the production service worker cache.
+test.use({ serviceWorkers: 'block' });
+
 async function openOfflineApp(page) {
   // Route all requests so the test deterministically substitutes the Firebase config.
   // This prevents authentication and Firestore initialization; no live account is used.
