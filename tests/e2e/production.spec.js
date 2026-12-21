@@ -4,7 +4,7 @@ test('production app shell and Google sign-in entry render', async ({ page }) =>
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('./', { waitUntil: 'domcontentloaded' });
   await expect(page).toHaveTitle('Sổ của chị Lan');
   await expect(page.locator('h1')).toHaveText('Sổ của chị Lan');
   await expect(page.locator('#fbLogin')).toBeVisible({ timeout: 45_000 });
@@ -26,7 +26,7 @@ test('PWA manifest is valid and configured for standalone use', async ({ request
 });
 
 test('mobile layout has no horizontal page overflow', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('./', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#fbLogin')).toBeVisible({ timeout: 45_000 });
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
@@ -38,7 +38,7 @@ test('mobile layout has no horizontal page overflow', async ({ page }) => {
 });
 
 test('service worker registers on the secure production origin', async ({ page }) => {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.goto('./', { waitUntil: 'domcontentloaded' });
   await expect.poll(async () => page.evaluate(async () => {
     if (!('serviceWorker' in navigator)) return false;
     return Boolean(await navigator.serviceWorker.getRegistration());
