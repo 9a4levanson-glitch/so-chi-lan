@@ -387,7 +387,11 @@ function acts(d){const e=canEditDay(d),x=role==='manager';if(!e&&!x)return '';re
 let undoRec=null;
 async function removeDay(d){
   const r=records[d];if(!r)return;
-  clearTimeout(saveTimer);saveTimer=null;ls.set('draft:'+d,null);lastSaved[d]=null;
+  const draft=ls.get('draft:'+d);
+  if(d===cur.date&&(saveTimer||(draft&&draft.dirty))){
+    toast('Ngày này còn nội dung chưa lưu. Hãy lưu hoặc xử lý bản nhập trước khi xoá.');
+    return;
+  }
   if(db){
     await db.runTransaction(async tx=>{
       const ref=db.doc('days/'+d),snap=await tx.get(ref);
@@ -396,6 +400,8 @@ async function removeDay(d){
       tx.delete(ref);
     });
   }
+  clearTimeout(saveTimer);if(d===cur.date)saveTimer=null;
+  ls.set('draft:'+d,null);lastSaved[d]=null;
   delete records[d];if(!db)ls.set('local:days',records);
   undoRec=r;$('undoTxt').textContent='Đã xoá sổ '+fmtDate(d);$('undo').hidden=false;
   clearTimeout(removeDay.t);removeDay.t=setTimeout(()=>{$('undo').hidden=true;undoRec=null},8000);
