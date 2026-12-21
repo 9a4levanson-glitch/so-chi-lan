@@ -808,10 +808,10 @@ $('v-debt').addEventListener('click',async e=>{
     debtHistoryLimit+=DEBT_HISTORY_PAGE;renderDebt();return;
   }else if(b.dataset.dpaid){
     const x=debts[b.dataset.dpaid];if(!x||!sure(b,'Bấm lần nữa để xác nhận đã trả','Đã trả'))return;
-    try{await putDebt({...x,paid:true,paidAt:Date.now(),paidBy:me||''});renderDebt();showUndo(x.who+' đã trả '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Hãy tải lại sổ nợ trước khi thao tác.':'Lưu không được, kiểm tra mạng')}
+    try{const paidVersion={...x,paid:true,paidAt:Date.now(),paidBy:me||''};await putDebt(paidVersion,x);renderDebt();showUndo(x.who+' đã trả '+vnd(x.amt),async()=>{await putDebt(x,paidVersion);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Hãy tải lại sổ nợ trước khi thao tác.':'Lưu không được, kiểm tra mạng')}
   }else if(b.dataset.ddel){
     const x=debts[b.dataset.ddel];if(!x||!sure(b,'Xoá?','Xoá'))return;
-    try{await removeDebt(x);renderDebt();showUndo('Đã xoá: '+x.who+' '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Đã chặn thao tác xóa.':'Không xoá được')}
+    try{await removeDebt(x);renderDebt();showUndo('Đã xoá: '+x.who+' '+vnd(x.amt),async()=>{await putDebt(x,null);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Đã chặn thao tác xóa.':'Không xoá được')}
   }
 });
 $('dUndoBtn').onclick=async()=>{const fn=dUndo;if(!fn)return;$('dUndoBar').hidden=true;dUndo=null;try{await fn();toast('Đã hoàn tác')}catch(e){toast('Không hoàn tác được')}};
