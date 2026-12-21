@@ -1,4 +1,4 @@
-const C='so-chi-lan-v42';
+const C='so-chi-lan-v43';
 const FILES=['./','./index.html','./firebase-config.js','./manifest.json','./icon-192.png'];
 
 self.addEventListener('install',e=>{
@@ -8,7 +8,7 @@ self.addEventListener('install',e=>{
 self.addEventListener('activate',e=>{
   e.waitUntil(
     caches.keys()
-      .then(keys=>Promise.all(keys.filter(key=>key!==C).map(key=>caches.delete(key))))
+      .then(keys=>Promise.all(keys.filter(key=>key.startsWith('so-chi-lan-')&&key!==C).map(key=>caches.delete(key))))
       .then(()=>self.clients.claim())
   );
 });
@@ -29,8 +29,9 @@ self.addEventListener('fetch',e=>{
         }
         return res;
       }).catch(async()=>{
-        return (await caches.match('./index.html')) ||
-          (await caches.match('./')) ||
+        const cache=await caches.open(C);
+        return (await cache.match('./index.html')) ||
+          (await cache.match('./')) ||
           Response.error();
       })
     );
@@ -44,6 +45,6 @@ self.addEventListener('fetch',e=>{
         e.waitUntil(update);
       }
       return res;
-    }).catch(()=>caches.match(r).then(cached=>cached||Response.error()))
+    }).catch(()=>caches.open(C).then(cache=>cache.match(r)).then(cached=>cached||Response.error()))
   );
 });
