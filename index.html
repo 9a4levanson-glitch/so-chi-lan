@@ -519,7 +519,7 @@ $('restoreFile').onchange=async e=>{
   try{
     const data=JSON.parse(await file.text());
     if(data?.format!=='so-chi-lan-backup'||data.version!==1||!data.days||!data.debts||typeof data.days!=='object'||typeof data.debts!=='object')throw new Error('Tệp không đúng định dạng sao lưu Sổ của chị Lan');
-    const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d))&&new Date(d+'T00:00:00').toISOString().slice(0,10)===d;
+    const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
     const validAmount=n=>Number.isSafeInteger(Number(n))&&Number(n)>=0;
     const validRows=a=>a==null||(Array.isArray(a)&&a.every(o=>o&&typeof o==='object'&&!Array.isArray(o)&&typeof (o.t??'')==='string'&&validAmount(o.a??0)));
     const dayEntries=Object.entries(data.days).filter(([id,r])=>validDate(id)&&r&&typeof r==='object'&&!Array.isArray(r)&&r.date===id&&r.counts&&typeof r.counts==='object'&&!Array.isArray(r.counts)&&DEN.every(d=>r.counts[d]==null||validAmount(r.counts[d]))&&(r.bank==null||validAmount(r.bank))&&(r.note==null||typeof r.note==='string')&&validRows(r.others)&&validRows(r.goods));
