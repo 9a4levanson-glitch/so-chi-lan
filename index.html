@@ -863,13 +863,18 @@ $('role').textContent='Đang tải…';
     if(!snap.metadata.fromCache)clearTimeout(timer);
     const wasLoaded=loaded,previous=records[cur.date];
     const changes=snap.docChanges();
-    let anyChanged=false;
+    const visibleMonth=$('month').value||today().slice(0,7);
+    let logChanged=false;
     changes.forEach(c=>{
       const v=c.doc.data(),date=(v&&typeof v.date==='string')?v.date:c.doc.id;
       if(c.type==='removed'||!v||typeof v.date!=='string'){
-        if(Object.prototype.hasOwnProperty.call(records,date)){delete records[date];anyChanged=true}
+        if(Object.prototype.hasOwnProperty.call(records,date)){
+          delete records[date];
+          if(date.startsWith(visibleMonth))logChanged=true;
+        }
       }else{
-        records[date]=v;anyChanged=true;
+        records[date]=v;
+        if(date.startsWith(visibleMonth))logChanged=true;
       }
     });
     const latest=records[cur.date];
@@ -891,7 +896,8 @@ $('role').textContent='Đang tải…';
       }
     }
     if(!wasLoaded&&loaded)setStatus();
-    if(anyChanged&&!$('v-log').hidden)renderLog();
+    // Chỉ dựng lại lịch sử khi thay đổi ảnh hưởng đến tháng đang hiển thị.
+    if(logChanged&&!$('v-log').hidden)renderLog();
   },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
   db.collection('debts').orderBy('date','desc').onSnapshot(snap=>{
     // Chỉ áp dụng các tài liệu thay đổi; không dựng lại toàn bộ danh sách mỗi lần đồng bộ.
