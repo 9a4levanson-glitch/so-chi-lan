@@ -465,7 +465,7 @@ async function persist(r){
   if(lastSaved[r.date]===k){saveLbl(prev?'Đã lưu':'Lưu ngay');return true}
   const c=calc(r);
   if(!prev&&c.total===0&&!gSum(r)&&!r.note){saveLbl('Lưu ngay');return true}
-  if(saving){again=r;return false}
+  if(saving){again=JSON.parse(JSON.stringify(r));return false}
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
   const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
@@ -477,9 +477,15 @@ async function persist(r){
     const t=new Date();saveLbl('Đã tự lưu lúc '+pad(t.getHours())+':'+pad(t.getMinutes()));
     $('del').hidden=!(role==='manager'&&records[cur.date]);
     return true;
-  }catch(e){saveLbl('Chưa lưu được, bấm để thử lại');toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));return false}
-  saving=false;
-  if(again){const a=again;again=null;persist(a)}
+  }catch(e){
+    saveLbl('Chưa lưu được, bấm để thử lại');
+    toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));
+    return false;
+  }finally{
+    saving=false;
+    const pending=again;again=null;
+    if(pending&&key(pending)!==lastSaved[pending.date])await persist(pending);
+  }
 }
 $('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa tải được dữ liệu chung; chưa thể lưu an toàn');return}lastSaved[cur.date]=null;const ok=await flush();if(ok)toast('Đã lưu sổ '+fmtDate(cur.date))};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
