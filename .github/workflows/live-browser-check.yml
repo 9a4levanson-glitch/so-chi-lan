@@ -15,7 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  wait-for-deployment:
+    name: Wait for exact GitHub Pages build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Wait until Pages serves this commit
+        env:
+          APP_URL: https://9a4levanson-glitch.github.io/so-chi-lan/
+          SOURCE_URL: https://raw.githubusercontent.com/9a4levanson-glitch/so-chi-lan/${{ github.sha }}/index.html
+        run: |
+          expected="$(curl -fsSL "$SOURCE_URL" | sha256sum | cut -d' ' -f1)"
+          for attempt in $(seq 1 36); do
+            actual="$(curl -fsSL "$APP_URL" 2>/dev/null | sha256sum | cut -d' ' -f1 || true)"
+            if [ -n "$expected" ] && [ "$actual" = "$expected" ]; then
+              echo "GitHub Pages is serving commit ${GITHUB_SHA}"
+              exit 0
+            fi
+            echo "Waiting for Pages deployment ($attempt/36)..."
+            sleep 10
+          done
+          echo "Pages did not publish the exact commit within 6 minutes."
+          exit 1
+
   production-browsers:
+    needs: wait-for-deployment
     name: Production · ${{ matrix.browser }}
     runs-on: ubuntu-24.04
     strategy:
@@ -50,6 +73,7 @@ jobs:
           retention-days: 14
 
   mobile-browsers:
+    needs: wait-for-deployment
     name: Production · mobile emulation
     runs-on: ubuntu-24.04
     steps:
@@ -80,6 +104,7 @@ jobs:
           retention-days: 14
 
   lighthouse-audit:
+    needs: wait-for-deployment
     name: Production · Lighthouse audit
     runs-on: ubuntu-24.04
     steps:
