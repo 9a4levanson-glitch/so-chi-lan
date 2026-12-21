@@ -803,7 +803,8 @@ const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
 let saveTimer=null,saving=false,again=new Map(),lastSaved={},saveTimes={},saveErrors={},baseAt={},conflicts={},openedExisting=false,editedOnce=false;
 // Theo dõi lần ghi của chính thiết bị để không nhận nhầm snapshot của lần lưu vừa hoàn tất thành xung đột.
-let pendingWriteKeys={};
+// Giữ dấu vết lần ghi vừa hoàn tất vì onSnapshot có thể đến trễ hơn transaction.
+let pendingWriteKeys={},recentWriteKeys={};
 let draftStorageWarned=false;
 function saveLbl(t){$('save').textContent=t}
 function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(conflicts[cur.date]){saveLbl('Xung đột dữ liệu · chưa ghi đè');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}if(saveErrors[cur.date]){saveLbl('Lỗi lưu · chạm để thử lại');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date],at=t?' lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'';saveLbl((db?'Đã đồng bộ':'Đã lưu trên thiết bị')+at);return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
@@ -844,6 +845,8 @@ async function persist(r){
       });
     }
     records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
+    // Lưu dấu lần ghi thành công trước khi listener nhận snapshot trễ.
+    recentWriteKeys[r.date]={key:k,at:Date.now()};
     lastSaved[r.date]=k;saveTimes[r.date]=Date.now();delete saveErrors[r.date];if(r.date===cur.date&&openedExisting)editedOnce=true;
     const localDraft=ls.get('draft:'+r.date);
     // Transaction đã xác nhận bản ghi dựa trên expectedBase. Nếu người dùng
@@ -1216,7 +1219,9 @@ $('role').textContent='Đang tải…';
       const previousKey=previous?key(previous):key(blank(cur.date));
       const latestKey=latest?key(latest):key(blank(cur.date));
       const localKey=key(cur);
-      const ownWrite=pendingWriteKeys[cur.date]&&latestKey===pendingWriteKeys[cur.date];
+      const recent=recentWriteKeys[cur.date];
+      const ownWrite=(pendingWriteKeys[cur.date]&&latestKey===pendingWriteKeys[cur.date])||
+        (recent&&recent.key===latestKey&&Date.now()-recent.at<120000);
       if(ownWrite){
         // Snapshot này khớp chính xác với dữ liệu thiết bị vừa ghi thành công.
         // Cập nhật mốc máy chủ cho các chỉnh sửa tiếp theo nhưng không mở lại form,
