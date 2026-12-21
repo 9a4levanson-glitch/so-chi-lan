@@ -778,7 +778,7 @@ function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){sav
 function queueSave(){if(!canSaveDate(cur.date))return;if(conflicts[cur.date]){refreshSaveLabel();return}if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}delete saveErrors[cur.date];clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(()=>{saveTimer=null;flush()},1500)}
 function flush(){clearTimeout(saveTimer);saveTimer=null;if(conflicts[cur.date]){refreshSaveLabel();return Promise.resolve(false)}if(!canSaveDate(cur.date)||(db&&!loaded)){refreshSaveLabel();return Promise.resolve(false)}return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
-  const k=key(r),prev=records[r.date];
+  const k=key(r),prev=records[r.date],expectedBase=baseAt[r.date]??null;
   if(conflicts[r.date]){refreshSaveLabel();return false}
   if(lastSaved[r.date]===k){refreshSaveLabel();return true}
   const c=calc(r);
@@ -802,24 +802,38 @@ async function persist(r){
   const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
   try{
     if(db){
-      const ref=db.doc('days/'+r.date),expected=baseAt[r.date]??null;
+      const ref=db.doc('days/'+r.date);
       pendingWriteKeys[r.date]=k;
       await db.runTransaction(async tx=>{
         const snap=await tx.get(ref);
         const actual=snap.exists?(Number(snap.data()?.at)||0):null;
-        if(actual!==expected)throw new Error('SO_CONFLICT');
+        if(actual!==expectedBase)throw new Error('SO_CONFLICT');
         tx.set(ref,rec);
       });
     }
     records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
     lastSaved[r.date]=k;saveTimes[r.date]=Date.now();delete saveErrors[r.date];if(r.date===cur.date&&openedExisting)editedOnce=true;
     const localDraft=ls.get('draft:'+r.date);
-    if(localDraft&&localDraft.date===r.date&&localDraft.dirty&&key(localDraft)===k)
-      ls.set('draft:'+r.date,Object.assign({},localDraft,{dirty:false,baseAt:baseAt[r.date]??null}));
-    if(r.date===cur.date&&key(cur)===k){
-      ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false,baseAt:baseAt[r.date]??null}));
-      refreshSaveLabel();
-    }else if(r.date===cur.date)saveLbl('Có thay đổi mới · đang chờ lưu');
+    // Transaction đã xác nhận bản ghi dựa trên expectedBase. Nếu người dùng
+    // nhập tiếp trong lúc lưu, bản nháp mới vẫn thuộc cùng nhánh dữ liệu:
+    // chỉ tiến mốc baseAt của nó, không xóa dirty hay thay nội dung.
+    if(localDraft&&localDraft.date===r.date&&localDraft.dirty&&
+       (localDraft.baseAt??null)===expectedBase){
+      if(key(localDraft)===k)
+        ls.set('draft:'+r.date,Object.assign({},localDraft,{dirty:false,baseAt:baseAt[r.date]??null}));
+      else
+        ls.set('draft:'+r.date,Object.assign({},localDraft,{baseAt:baseAt[r.date]??null}));
+    }
+    if(r.date===cur.date){
+      if((cur.baseAt??expectedBase)===expectedBase)cur.baseAt=baseAt[r.date]??null;
+      if(key(cur)===k){
+        ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false,baseAt:baseAt[r.date]??null}));
+        refreshSaveLabel();
+      }else{
+        ls.set('draft:'+r.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[r.date]??null}));
+        saveLbl('Có thay đổi mới · đang chờ lưu');
+      }
+    }
     if(!$('v-log').hidden)renderDraftRecovery();
     $('del').hidden=!(role==='manager'&&records[cur.date]);
     return true;
