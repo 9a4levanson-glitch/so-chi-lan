@@ -355,7 +355,7 @@ function update(){
   else if(c.short>0)m.push(`<div class="msg">Tiền mặt không đủ để chia đủ ${vnd(cfg.float)}: còn thiếu <b>${vnd(c.short)}</b>. Hãy đổi thêm tiền lẻ.</div>`);
   else m.push('<div class="msg ok">Đã chia đủ '+vnd(cfg.float)+'. Dòng màu cam là mệnh giá phải để nhiều hơn mức thường, do mệnh giá khác bị thiếu.</div>');
   $('keepMsg').innerHTML=m.join('');
-  ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:!opening}));
+  if(!opening)ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true}));
   if(typeof queueSave==='function'&&!opening)queueSave();
 }
 function setStatus(){
