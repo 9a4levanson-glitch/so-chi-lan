@@ -341,7 +341,8 @@ function setStatus(){
   const ok=canSave();
   $('save').disabled=!ok;$('del').hidden=!(role==='manager'&&r);
   let t='';
-  if(!ok)t=role==='staff'?'Nhân viên chỉ lưu được sổ của ngày hôm nay.':'Bạn đang chỉ xem. Nhờ chủ app cấp quyền để nhập sổ.';
+  if(conflicts[cur.date])t='Có xung đột: tài khoản khác vừa sửa ngày này. Bản nhập trên thiết bị đang được giữ lại; chưa thể lưu đè.';
+  else if(!ok)t=role==='staff'?'Nhân viên chỉ lưu được sổ của ngày hôm nay.':'Bạn đang chỉ xem. Nhờ chủ app cấp quyền để nhập sổ.';
   else if(r)t='Đã có sổ ngày này. Mọi thay đổi được tự động lưu.';
   s.hidden=!t;s.textContent=t;
   if(r&&r.by&&user){user.profiles([r.by]).then(ps=>{const n=ps?.[r.by]?.name;if(n&&cur.date===r.date){s.hidden=false;s.textContent=(t?t+' ':'')+'Người lưu: '+n+'.'}}).catch(()=>{})}
@@ -703,8 +704,25 @@ $('role').textContent='Đang tải…';
   daysQuery.onSnapshot(snap=>{
     if(snap.metadata.fromCache&&loaded)return; // Không để cache cũ ghi đè dữ liệu đã tải từ máy chủ.
     if(!snap.metadata.fromCache)clearTimeout(timer);
-    const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});records=r;
+    const wasLoaded=loaded,previous=records[cur.date];
+    const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});
+    const latest=r[cur.date],changed=(Number(previous?.at)||0)!==(Number(latest?.at)||0);
+    records=r;
     if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ')}
+    else if(wasLoaded&&changed&&!conflicts[cur.date]){
+      const previousKey=previous?key(previous):key(blank(cur.date));
+      const latestKey=latest?key(latest):key(blank(cur.date));
+      const localKey=key(cur);
+      if(localKey!==previousKey&&localKey!==latestKey){
+        conflicts[cur.date]=true;ls.set('conflict:'+cur.date,true);
+        ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true}));
+        const st=$('status');st.hidden=false;st.textContent='Ngày này vừa được tài khoản khác thay đổi trong lúc bạn đang nhập. Bản nhập trên thiết bị được giữ lại và thao tác lưu đã bị khóa để tránh ghi đè.';
+        refreshSaveLabel();
+      }else{
+        conflicts[cur.date]=false;ls.set('conflict:'+cur.date,false);
+        openDate(cur.date);
+      }
+    }
     setStatus();if(!$('v-log').hidden)renderLog();
   },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
   db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{
