@@ -78,3 +78,27 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  lighthouse-audit:
+    name: Production · Lighthouse audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Lighthouse CI
+        run: |
+          npm init -y
+          npm install --no-save @lhci/cli@0.15.1
+      - name: Audit live production site
+        run: npx lhci autorun --config=./lighthouserc.json
+      - name: Upload Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-production-report
+          path: lhci-reports/
+          retention-days: 14
