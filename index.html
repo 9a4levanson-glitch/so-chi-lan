@@ -345,7 +345,7 @@ function setStatus(){
   else if(r)t='Đã có sổ ngày này. Mọi thay đổi được tự động lưu.';
   s.hidden=!t;s.textContent=t;
   if(r&&r.by&&user){user.profiles([r.by]).then(ps=>{const n=ps?.[r.by]?.name;if(n&&cur.date===r.date){s.hidden=false;s.textContent=(t?t+' ':'')+'Người lưu: '+n+'.'}}).catch(()=>{})}
-  if(!saveTimer&&!saving)$('save').textContent=(db&&!loaded)?'Chưa kết nối · CHƯA lưu lên sổ':(r?'Đã lưu · tự động lưu khi sửa':'Lưu ngay · tự động lưu khi nhập');
+  refreshSaveLabel();
 }
 let opening=false;
 function openDate(d){
@@ -456,25 +456,26 @@ $('saveSet').onclick=async()=>{
 function canSaveDate(d){return role==='manager'||(role==='staff'&&d===today())}
 const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
-let saveTimer=null,saving=false,again=null,lastSaved={},openedExisting=false,editedOnce=false;
+let saveTimer=null,saving=false,again=null,lastSaved={},saveTimes={},openedExisting=false,editedOnce=false;
 function saveLbl(t){$('save').textContent=t}
-function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(flush,1500)}
-function flush(){clearTimeout(saveTimer);saveTimer=null;if(!canSaveDate(cur.date)||(db&&!loaded))return Promise.resolve();return persist(JSON.parse(JSON.stringify(cur)))}
+function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date];saveLbl(t?'Đã lưu lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'Đã lưu');return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
+function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(()=>{saveTimer=null;flush()},1500)}
+function flush(){clearTimeout(saveTimer);saveTimer=null;if(!canSaveDate(cur.date)||(db&&!loaded)){refreshSaveLabel();return Promise.resolve(false)}return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
   const k=key(r),prev=records[r.date];
-  if(lastSaved[r.date]===k){saveLbl(prev?'Đã lưu':'Lưu ngay');return true}
+  if(lastSaved[r.date]===k){refreshSaveLabel();return true}
   const c=calc(r);
-  if(!prev&&c.total===0&&!gSum(r)&&!r.note){saveLbl('Lưu ngay');return true}
-  if(saving){again=JSON.parse(JSON.stringify(r));return false}
+  if(!prev&&c.total===0&&!gSum(r)&&!r.note){refreshSaveLabel();return true}
+  if(saving){again=JSON.parse(JSON.stringify(r));saveLbl('Đang lưu lên máy chủ…');return false}
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
   const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
   try{
     if(db)await db.doc('days/'+r.date).set(rec);
     records[r.date]=rec;if(!db)ls.set('local:days',records);
-    lastSaved[r.date]=k;if(r.date===cur.date&&openedExisting)editedOnce=true;
+    lastSaved[r.date]=k;saveTimes[r.date]=Date.now();if(r.date===cur.date&&openedExisting)editedOnce=true;
     if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false}));
-    const t=new Date();saveLbl('Đã tự lưu lúc '+pad(t.getHours())+':'+pad(t.getMinutes()));
+    if(r.date===cur.date&&key(cur)===k)refreshSaveLabel();else if(r.date===cur.date)saveLbl('Có thay đổi mới · đang chờ lưu');
     $('del').hidden=!(role==='manager'&&records[cur.date]);
     return true;
   }catch(e){
@@ -485,6 +486,7 @@ async function persist(r){
     saving=false;
     const pending=again;again=null;
     if(pending&&key(pending)!==lastSaved[pending.date])await persist(pending);
+    if(cur.date===r.date)refreshSaveLabel();
   }
 }
 $('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa tải được dữ liệu chung; chưa thể lưu an toàn');return}lastSaved[cur.date]=null;const ok=await flush();if(ok)toast('Đã lưu sổ '+fmtDate(cur.date))};
