@@ -553,7 +553,20 @@ let opening=false;
 function openDate(d){
   if(typeof flush==='function'&&saveTimer)flush();
   $('date').value=d;opening=true;
-  const r=records[d],dr=ls.get('draft:'+d);
+  const r=records[d];
+  let dr=ls.get('draft:'+d);
+  // Dọn bản nháp rỗng do phiên bản cũ vô tình tạo khi chỉ làm mới giao diện.
+  // Chỉ dọn khi đã tải dữ liệu máy chủ và bản nháp chưa từng có baseline hợp lệ;
+  // bản nháp người dùng thực sự chỉnh sửa sau khi tải máy chủ vẫn được giữ nguyên.
+  const staleEmptyDraft=!!(db&&loaded&&dr&&dr.date===d&&dr.dirty&&
+    key(dr)===key(blank(d))&&
+    (!Object.prototype.hasOwnProperty.call(dr,'baseAt')||dr.baseAt==null||
+     dr.baseAt==='__SO_WAITING_FOR_SERVER_BASELINE__'));
+  if(staleEmptyDraft){
+    dr=Object.assign({},dr,{dirty:false,baseAt:r?(Number(r.at)||0):null});
+    ls.set('draft:'+d,dr);
+    conflicts[d]=false;ls.set('conflict:'+d,false);
+  }
   const pend=!!(dr&&dr.date===d&&dr.dirty);
   // Nếu bản nháp đã trùng hoàn toàn với bản trên máy chủ, lần lưu trước
   // thực tế đã thành công. Ghi nhận trạng thái này trước khi kiểm tra baseAt;
