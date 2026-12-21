@@ -862,11 +862,21 @@ $('role').textContent='Đang tải…';
     if(snap.metadata.fromCache&&loaded)return; // Không để cache cũ ghi đè dữ liệu đã tải từ máy chủ.
     if(!snap.metadata.fromCache)clearTimeout(timer);
     const wasLoaded=loaded,previous=records[cur.date];
-    const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});
-    const latest=r[cur.date],changed=(Number(previous?.at)||0)!==(Number(latest?.at)||0);
-    records=r;
-    if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ')}
-    else if(wasLoaded&&changed&&!conflicts[cur.date]){
+    const changes=snap.docChanges();
+    let anyChanged=false;
+    changes.forEach(c=>{
+      const v=c.doc.data(),date=(v&&typeof v.date==='string')?v.date:c.doc.id;
+      if(c.type==='removed'||!v||typeof v.date!=='string'){
+        if(Object.prototype.hasOwnProperty.call(records,date)){delete records[date];anyChanged=true}
+      }else{
+        records[date]=v;anyChanged=true;
+      }
+    });
+    const latest=records[cur.date];
+    const currentChanged=key(previous||blank(cur.date))!==key(latest||blank(cur.date));
+    if(!loaded&&!snap.metadata.fromCache){
+      loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ');
+    }else if(wasLoaded&&currentChanged&&!conflicts[cur.date]){
       const previousKey=previous?key(previous):key(blank(cur.date));
       const latestKey=latest?key(latest):key(blank(cur.date));
       const localKey=key(cur);
@@ -880,7 +890,8 @@ $('role').textContent='Đang tải…';
         openDate(cur.date);
       }
     }
-    setStatus();if(!$('v-log').hidden)renderLog();
+    if(!wasLoaded&&loaded)setStatus();
+    if(anyChanged&&!$('v-log').hidden)renderLog();
   },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
   db.collection('debts').orderBy('date','desc').onSnapshot(snap=>{
     // Chỉ áp dụng các tài liệu thay đổi; không dựng lại toàn bộ danh sách mỗi lần đồng bộ.
