@@ -600,7 +600,20 @@ async function persist(r){
   if(conflicts[r.date]){refreshSaveLabel();return false}
   if(lastSaved[r.date]===k){refreshSaveLabel();return true}
   const c=calc(r);
-  if(!prev&&c.total===0&&!gSum(r)&&!r.note){refreshSaveLabel();return true}
+  if(!prev&&c.total===0&&!gSum(r)&&!r.note){
+    // Ngày mới không có nội dung thì không tạo tài liệu Firestore,
+    // nhưng vẫn phải đóng trạng thái bản nháp để tránh hiện chờ xử lý mãi.
+    lastSaved[r.date]=k;saveTimes[r.date]=Date.now();delete saveErrors[r.date];
+    const emptyDraft=ls.get('draft:'+r.date);
+    if(emptyDraft&&emptyDraft.date===r.date&&key(emptyDraft)===k)
+      ls.set('draft:'+r.date,Object.assign({},emptyDraft,{dirty:false,baseAt:null}));
+    if(r.date===cur.date&&key(cur)===k){
+      ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false,baseAt:null}));
+      refreshSaveLabel();
+    }
+    if(!$('v-log').hidden)renderDraftRecovery();
+    return true;
+  }
   if(saving){again.set(r.date,JSON.parse(JSON.stringify(r)));saveLbl('Đang lưu lên máy chủ…');return false}
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
