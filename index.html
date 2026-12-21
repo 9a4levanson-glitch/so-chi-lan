@@ -400,7 +400,7 @@ async function removeDay(d){
       tx.delete(ref);
     });
   }
-  clearTimeout(saveTimer);if(d===cur.date)saveTimer=null;
+  if(d===cur.date){clearTimeout(saveTimer);saveTimer=null;}
   ls.set('draft:'+d,null);lastSaved[d]=null;
   delete records[d];if(!db)ls.set('local:days',records);
   undoRec=r;$('undoTxt').textContent='Đã xoá sổ '+fmtDate(d);$('undo').hidden=false;
