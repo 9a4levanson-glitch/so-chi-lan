@@ -1163,6 +1163,22 @@ $('role').textContent='Đang tải…';
     });
     const latest=records[cur.date];
     const currentChanged=key(previous||blank(cur.date))!==key(latest||blank(cur.date));
+    // Timestamp at cũng là phiên bản dùng cho giao dịch. Có trường hợp tài khoản
+    // khác ghi lại cùng nội dung: key() không đổi nên currentChanged=false,
+    // nhưng at đã đổi. Nếu không tiến baseAt, lần sửa kế tiếp sẽ xung đột giả.
+    if(wasLoaded&&latest&&!conflicts[cur.date]){
+      const prevKey=key(previous||blank(cur.date));
+      const latestKey=key(latest);
+      const localKey=key(cur);
+      if(latestKey===prevKey||localKey===latestKey){
+        baseAt[cur.date]=Number(latest.at)||0;
+        cur.baseAt=baseAt[cur.date];
+        const draft=ls.get('draft:'+cur.date);
+        if(draft&&draft.date===cur.date&&draft.dirty&&
+           (key(draft)===prevKey||key(draft)===latestKey))
+          ls.set('draft:'+cur.date,Object.assign({},draft,{baseAt:baseAt[cur.date]}));
+      }
+    }
     // Cờ xung đột có thể còn lưu từ lần báo nhầm trước. Chỉ tự gỡ khi
     // nội dung bản nháp khớp 100% với tài liệu máy chủ, không có nguy cơ ghi đè.
     if(wasLoaded&&conflicts[cur.date]&&latest){
