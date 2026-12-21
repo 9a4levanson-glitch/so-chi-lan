@@ -820,7 +820,42 @@ let saveTimer=null,saving=false,again=new Map(),lastSaved={},saveTimes={},saveEr
 let pendingWriteKeys={},recentWriteKeys={};
 let draftStorageWarned=false;
 function saveLbl(t){$('save').textContent=t}
-function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(conflicts[cur.date]){saveLbl('Xung đột dữ liệu · chưa ghi đè');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}if(saveErrors[cur.date]){saveLbl('Lỗi lưu · chạm để thử lại');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date],at=t?' lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'';saveLbl((db?'Đã đồng bộ':'Đã lưu trên thiết bị')+at);return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
+// Cho người dùng tự gỡ xung đột: chọn bản máy chủ hoặc bản trên máy này.
+function conflictBox(){
+  let b=$('conflictBox');
+  if(!b){
+    b=document.createElement('div');b.id='conflictBox';
+    b.style.cssText='display:none;gap:8px;flex-wrap:wrap;margin:8px 12px';
+    b.innerHTML='<button type="button" data-fix="server" style="flex:1;padding:12px">Lấy bản trên máy chủ</button><button type="button" data-fix="local" style="flex:1;padding:12px">Giữ bản trên máy này</button>';
+    $('status').after(b);
+    b.onclick=e=>{const t=e.target.closest('[data-fix]');if(t)resolveConflict(t.dataset.fix)};
+  }
+  b.style.display=conflicts[cur.date]?'flex':'none';
+  b.querySelector('[data-fix=local]').hidden=!canSaveDate(cur.date);
+}
+async function resolveConflict(choice){
+  const d=cur.date;
+  try{
+    if(db){
+      const snap=await db.doc('days/'+d).get({source:'server'});
+      if(snap.exists)records[d]=snap.data();else delete records[d];
+    }
+    if(cur.date!==d)return;
+    const r=records[d];
+    const info=r?' (tổng trên máy chủ: '+vnd(r.total||0)+', bản trên máy: '+vnd(calc(cur).total)+')':' (máy chủ chưa có sổ ngày này)';
+    if(!confirm(choice==='server'?'Bỏ bản đang nhập và lấy bản trên máy chủ?'+info:'Ghi đè máy chủ bằng bản trên máy này?'+info))return;
+    clearTimeout(saveTimer);saveTimer=null;again.delete(d);
+    ls.set('backup:'+d,choice==='server'?cur:(r||null));
+    conflicts[d]=false;ls.set('conflict:'+d,false);
+    baseAt[d]=r?(Number(r.at)||0):null;
+    if(choice==='server'){ls.set('draft:'+d,null);openDate(d);return}
+    lastSaved[d]=null;cur.baseAt=baseAt[d];
+    ls.set('draft:'+d,Object.assign({},cur,{dirty:true,baseAt:baseAt[d]}));
+    setStatus();
+    await flush();
+  }catch(e){toast('Chưa xử lý được, hãy kiểm tra mạng rồi thử lại')}
+}
+function refreshSaveLabel(){conflictBox();if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(conflicts[cur.date]){saveLbl('Xung đột dữ liệu · chưa ghi đè');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}if(saveErrors[cur.date]){saveLbl('Lỗi lưu · chạm để thử lại');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date],at=t?' lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'';saveLbl((db?'Đã đồng bộ':'Đã lưu trên thiết bị')+at);return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
 function queueSave(){if(!canSaveDate(cur.date))return;if(conflicts[cur.date]){refreshSaveLabel();return}if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}delete saveErrors[cur.date];clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(()=>{saveTimer=null;flush()},1500)}
 function flush(){clearTimeout(saveTimer);saveTimer=null;if(conflicts[cur.date]){refreshSaveLabel();return Promise.resolve(false)}if(!canSaveDate(cur.date)||(db&&!loaded)){refreshSaveLabel();return Promise.resolve(false)}return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
