@@ -837,12 +837,23 @@ async function persist(r){
     if(db){
       const ref=db.doc('days/'+r.date);
       pendingWriteKeys[r.date]=k;
+      let committedRecord=rec;
       await db.runTransaction(async tx=>{
         const snap=await tx.get(ref);
         const actual=snap.exists?(Number(snap.data()?.at)||0):null;
-        if(actual!==expectedBase)throw new Error('SO_CONFLICT');
+        if(actual!==expectedBase){
+          // Một tài khoản/thiết bị khác có thể đã ghi đúng cùng nội dung.
+          // Nếu dữ liệu nghiệp vụ trùng hoàn toàn, coi đây là lưu idempotent,
+          // không báo xung đột giả và cũng không ghi đè metadata của máy chủ.
+          if(snap.exists&&key(snap.data())===k){
+            committedRecord=snap.data();
+            return;
+          }
+          throw new Error('SO_CONFLICT');
+        }
         tx.set(ref,rec);
       });
+      rec=committedRecord;
     }
     records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
     // Lưu dấu lần ghi thành công trước khi listener nhận snapshot trễ.
