@@ -1,4 +1,4 @@
-const C='so-chi-lan-v18';
+const C='so-chi-lan-v19';
 const FILES=['./','./index.html','./firebase-config.js','./manifest.json','./icon-192.png'];
 
 self.addEventListener('install',e=>{
