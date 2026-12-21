@@ -83,6 +83,157 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 @media(max-width:380px){.den{grid-template-columns:54px minmax(0,1fr) 80px;gap:6px}.step button{width:40px}}
+
+/* ===== GIAO DIỆN HOÀN THIỆN · ưu tiên điện thoại ===== */
+:root{
+  --bg:light-dark(#f5f3ef,#101216);
+  --card:light-dark(#fffefa,#1a1d23);
+  --ink:light-dark(#202127,#f1f2f4);
+  --mute:light-dark(#737681,#a5aab4);
+  --line:light-dark(#e7e3dc,#30343d);
+  --acc:#b51f32;
+  --acc2:light-dark(#f8e9eb,#3a2026);
+  --ok:light-dark(#18794e,#62d39a);
+  --warn:light-dark(#9a5a08,#ffc16b);
+}
+html{scroll-behavior:smooth;scroll-padding-top:100px}
+body{
+  background:
+    radial-gradient(ellipse at 50% -180px,light-dark(#fff,#242832) 0,transparent 68%),
+    var(--bg);
+  letter-spacing:.005em;
+  -webkit-tap-highlight-color:transparent;
+}
+.wrap{max-width:680px;padding-left:16px;padding-right:16px;padding-bottom:calc(184px + env(safe-area-inset-bottom))}
+header{
+  max-width:680px;
+  padding:13px 16px 10px;
+  background:color-mix(in srgb,var(--bg) 90%,transparent);
+  -webkit-backdrop-filter:blur(16px);
+  backdrop-filter:blur(16px);
+  box-shadow:0 1px 0 var(--line);
+}
+h1{font-size:clamp(19px,5vw,23px);font-weight:800;letter-spacing:-.035em}
+h2{font-size:16px;font-weight:750;letter-spacing:-.015em;margin:24px 2px 9px}
+.chip{padding:5px 11px;font-size:12px;letter-spacing:.01em}
+.datebar{gap:7px}
+.datebar button{width:44px;flex:none;font-size:22px;font-weight:500}
+.datebar input{font-weight:650;font-variant-numeric:tabular-nums}
+.card{
+  border-radius:16px;
+  padding:14px;
+  margin-top:9px;
+  box-shadow:0 3px 12px rgba(25,22,18,.035);
+}
+input,select{
+  border-radius:12px;
+  transition:border-color .16s,box-shadow .16s,background .16s;
+}
+input:focus,select:focus{
+  border-color:color-mix(in srgb,var(--acc) 65%,var(--line));
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 12%,transparent);
+  outline:none;
+}
+button{
+  border-radius:12px;
+  font-weight:600;
+  transition:transform .12s,filter .12s,background .12s;
+  touch-action:manipulation;
+}
+button:active{transform:scale(.98)}
+button.pri{box-shadow:0 4px 10px color-mix(in srgb,var(--acc) 18%,transparent)}
+.den{grid-template-columns:66px minmax(0,1fr) 98px;gap:10px;padding:9px 0}
+.note{height:42px;border-radius:9px;letter-spacing:.01em}
+.step{gap:7px}
+.step button{border-radius:11px;background:color-mix(in srgb,var(--card) 80%,var(--line));font-weight:500}
+.step input{font-weight:700;font-variant-numeric:tabular-nums}
+.sub{font-size:14px}
+.profit{
+  border-radius:17px;
+  padding:17px;
+  box-shadow:0 8px 22px color-mix(in srgb,var(--acc) 18%,transparent);
+}
+.profit b{font-size:clamp(28px,8vw,38px);letter-spacing:-.04em}
+.sum{gap:7px}
+.sum div{align-items:baseline}
+.big{font-weight:750}
+table{font-size:14px}
+th,td{padding:10px 6px}
+th{font-weight:650}
+.msg{border:1px solid color-mix(in srgb,var(--acc) 12%,var(--line));border-radius:12px;line-height:1.45}
+.msg.ok{border-color:color-mix(in srgb,var(--ok) 24%,var(--line))}
+.day,.pp,.dl2{padding-top:13px;padding-bottom:13px}
+.day:active,.pp:active{background:color-mix(in srgb,var(--acc) 5%,transparent)}
+.quick button{background:var(--acc2);border-color:transparent;color:var(--acc);font-weight:650}
+.seg{box-shadow:0 2px 8px rgba(0,0,0,.035)}
+nav{
+  background:color-mix(in srgb,var(--card) 94%,transparent);
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
+  border-top:1px solid color-mix(in srgb,var(--line) 85%,transparent);
+  padding:5px 8px env(safe-area-inset-bottom);
+  box-shadow:0 -8px 24px rgba(0,0,0,.055);
+}
+nav button{
+  max-width:170px;
+  min-height:58px;
+  margin:0 3px;
+  border-radius:13px;
+  font-size:12px;
+  font-weight:700;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+nav button[aria-current=true]{
+  background:var(--acc2);
+  color:var(--acc);
+  box-shadow:none;
+}
+.savebar{
+  bottom:calc(68px + env(safe-area-inset-bottom));
+  padding:8px 16px;
+}
+.savebar div{max-width:648px;gap:10px}
+.savebar button{
+  min-height:50px;
+  border-radius:14px;
+  font-size:15px;
+  box-shadow:0 7px 20px rgba(0,0,0,.14);
+}
+.undo{bottom:calc(82px + env(safe-area-inset-bottom));box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast{top:calc(12px + env(safe-area-inset-top));box-shadow:0 8px 24px rgba(0,0,0,.18)}
+#status{position:relative}
+#accountEmail{line-height:1.45}
+#accountBtn{border-color:color-mix(in srgb,var(--acc) 28%,var(--line));color:var(--acc);font-weight:700}
+#saveSet,#exportBackup,#restoreBackup{min-height:48px;border-radius:13px}
+#dOwe{min-height:50px}
+#dFind{border-radius:13px}
+@media(min-width:700px){
+  .wrap{padding-top:10px}
+  header{border:1px solid var(--line);border-top:0;border-radius:0 0 18px 18px}
+  nav{left:50%;right:auto;transform:translateX(-50%);width:min(100%,680px);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0}
+  .savebar{left:50%;right:auto;transform:translateX(-50%);width:min(100%,680px)}
+}
+@media(max-width:420px){
+  .wrap{padding-left:12px;padding-right:12px}
+  header{padding-left:12px;padding-right:12px;gap:8px}
+  h1{font-size:19px}
+  .chip{font-size:11px;padding:4px 8px}
+  .card{padding:12px;border-radius:14px}
+  .den{grid-template-columns:54px minmax(0,1fr) 84px;gap:6px}
+  .step{gap:4px}
+  .step button{width:38px}
+  .step input{padding-left:2px;padding-right:2px}
+  nav{padding-left:4px;padding-right:4px}
+  nav button{margin:0 1px;min-height:56px;font-size:11px}
+  .savebar{padding-left:10px;padding-right:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
+
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#111111">
