@@ -417,7 +417,7 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.gq){let i=cur.goods.findIndex(o=>!o.t&&!o.a);if(i<0){cur.goods.push({t:'',a:0});i=cur.goods.length-1}cur.goods[i].t=t.dataset.gq;renderGoods();document.querySelector(`[data-ga="${i}"]`).focus()}
   else if(t.dataset.gr!=null){cur.goods.splice(+t.dataset.gr,1);cur.goods=padG(cur.goods);renderGoods();update()}
   else if(t.dataset.or!=null){cur.others.splice(+t.dataset.or,1);renderOthers();update()}
-  else if(t.dataset.v){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b===t));['count','log','debt','set'].forEach(v=>$('v-'+v).hidden=v!==t.dataset.v);document.querySelector('.datebar').hidden=t.dataset.v==='debt';if(t.dataset.v==='debt')renderDebt();$('saveBar').hidden=t.dataset.v!=='count';if(t.dataset.v==='log')renderLog();if(t.dataset.v==='set')renderSet();scrollTo(0,0)}
+  else if(t.dataset.v){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b===t));['count','log','debt','set'].forEach(v=>$('v-'+v).hidden=v!==t.dataset.v);document.querySelector('.datebar').hidden=t.dataset.v==='debt';if(t.dataset.v==='debt'){startDebtListener();renderDebt();}$('saveBar').hidden=t.dataset.v!=='count';if(t.dataset.v==='log')renderLog();if(t.dataset.v==='set')renderSet();scrollTo(0,0)}
   else if(t.dataset.edit){openDate(t.dataset.edit);document.querySelector('nav [data-v=count]').click();toast('Sửa xong bấm "Cập nhật sổ ngày này"')}
   else if(t.dataset.delday){if(!t.classList.contains('sure')){t.classList.add('sure');t.textContent='Bấm lần nữa để xoá';setTimeout(()=>{if(t.isConnected){t.classList.remove('sure');t.textContent='Xoá'}},3000);return}try{await removeDay(t.dataset.delday)}catch(err){toast('Không xoá được')}}
   else if(t.dataset.day){openDate(t.dataset.day);document.querySelector('nav [data-v=count]').click()}
@@ -493,7 +493,20 @@ $('del').onclick=async()=>{
 };
 
 /* ---- sổ ghi nợ ---- */
-let debts={},dUndo=null,dBusy=false;
+let debts={},dUndo=null,dBusy=false,debtsUnsub=null;
+function startDebtListener(){
+  if(!db||debtsUnsub)return;
+  debtsUnsub=db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{
+    const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id&&typeof v.date==='string')r[v.id]=v});
+    debts=r;
+    if(!$('v-debt').hidden)renderDebt();
+  },e=>{
+    debtsUnsub=null;
+    const s=$('status');s.hidden=false;
+    s.textContent='Lỗi đọc sổ nợ Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'.';
+    console.error('debts listener',e);
+  });
+}
 const nk=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 const fmtTime=t=>{const d=new Date(t||0);return pad(d.getHours())+':'+pad(d.getMinutes())+' ngày '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
 function canDebt(){return role==='manager'||role==='staff'}
@@ -670,10 +683,7 @@ $('role').textContent='Đang tải…';
     if(!loaded&&!snap.metadata.fromCache){loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ')}
     setStatus();if(!$('v-log').hidden)renderLog();
   },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
-  db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{
-    const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id&&typeof v.date==='string')r[v.id]=v});debts=r;
-    if(!$('v-debt').hidden)renderDebt();
-  },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc sổ nợ Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'.';console.error('debts listener',e)});
+  // Sổ nợ chỉ tải khi người dùng mở tab Ghi nợ để giảm tải lúc khởi động.
 })();
 }
 </script>
