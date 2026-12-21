@@ -1,7 +1,13 @@
 const { test, expect } = require('@playwright/test');
 
 async function openOfflineApp(page) {
-  // Prevent any Firebase SDK request: these tests must never touch live accounts or Firestore.
+  // Force the app's documented unconfigured-Firebase fallback before any SDK initialization.
+  // Firebase SDK requests are also blocked so these tests cannot touch live accounts or Firestore.
+  await page.route('**/firebase-config.js', route => route.fulfill({
+    status: 200,
+    contentType: 'application/javascript',
+    body: "const FIREBASE_CONFIG = { apiKey: 'DÁN_API_KEY' };"
+  }));
   await page.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
   await page.goto('./', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#status')).toContainText('Đang lưu trên máy này', { timeout: 20_000 });
