@@ -149,6 +149,14 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
   <p class="muted" id="sTot"></p>
   <p class="muted">Khi mệnh giá nào thiếu, app bù bằng 20k → 10k → 5k → 2k → 1k (không vượt mức tối đa), rồi đến 50k, cuối cùng mới dùng 100k và 200k.</p></div>
   <button class="pri" id="saveSet" style="width:100%;margin-top:10px">Lưu cài đặt</button>
+  <h2>Sao lưu và khôi phục</h2>
+  <div class="card">
+    <p class="muted" style="margin-top:0">Sao lưu trực tiếp dữ liệu trên máy chủ thành tệp JSON. Khi khôi phục, ứng dụng chỉ thêm ngày sổ và khoản nợ chưa tồn tại; không ghi đè dữ liệu hiện có và không thay đổi quyền tài khoản.</p>
+    <button id="exportBackup" style="width:100%">Tải bản sao lưu dữ liệu</button>
+    <input id="restoreFile" type="file" accept="application/json,.json" hidden>
+    <button id="restoreBackup" style="width:100%" disabled>Khôi phục từ tệp sao lưu (chỉ thêm dữ liệu còn thiếu)</button>
+    <p class="muted" id="backupMsg" style="margin-bottom:0"></p>
+  </div>
   <h2>Người dùng và quyền</h2>
   <div class="card">
     <p class="muted" style="margin-top:0"><b>Tài khoản gốc</b>: chủ app, lethuylan021172@gmail.com, thai99cpr@gmail.com và 9a4levanson@gmail.com, luôn có toàn quyền. <b>Quản lý</b>: nhập, sửa, xoá mọi ngày. <b>Nhân viên</b>: chỉ nhập và lưu ngày hôm nay. Người chưa được cấp quyền chỉ xem.</p>
@@ -394,7 +402,7 @@ $('undoBtn').onclick=async()=>{
 /* ---- cài đặt ---- */
 function renderSet(){
   $('setLock').hidden=isAdmin;
-  ['sFloat','sRate','sStaff','saveSet','find'].forEach(i=>$(i).disabled=!isAdmin);
+  ['sFloat','sRate','sStaff','saveSet','find','restoreBackup'].forEach(i=>$(i).disabled=!isAdmin);
   $('sFloat').value=cfg.float.toLocaleString('vi-VN');$('sRate').value=cfg.rate;$('sStaff').checked=!!cfg.staffProfit;
   $('sDen').innerHTML=[50,20,10,5,2,1].map(d=>`<tr><td>${d}k</td><td><input data-t="${d}" inputmode="numeric" value="${cfg.targets[d]}" style="text-align:right" ${isAdmin?'':'disabled'}></td><td><input data-c="${d}" inputmode="numeric" value="${cfg.caps[d]}" style="text-align:right" ${isAdmin?'':'disabled'}></td></tr>`).join('');
   sumTargets();renderMembers();
@@ -409,7 +417,61 @@ async function saveCfg(){
   if(!db){ls.set('local:cfg',cfg);ls.set('local:members',members);return}
   await db.doc('app/config').set({settings:cfg,members});
 }
-
+$('exportBackup').onclick=async()=>{
+  const b=$('exportBackup'),m=$('backupMsg');
+  if(!db||!loaded){toast('Cần kết nối dữ liệu chung trước khi sao lưu');return}
+  b.disabled=true;m.textContent='Đang tải toàn bộ dữ liệu từ máy chủ…';
+  try{
+    const [ds,bs,cs]=await Promise.all([
+      db.collection('days').get({source:'server'}),
+      db.collection('debts').get({source:'server'}),
+      db.doc('app/config').get({source:'server'})
+    ]);
+    const days={},debtData={};
+    ds.docs.forEach(x=>days[x.id]=x.data());
+    bs.docs.forEach(x=>debtData[x.id]=x.data());
+    const backup={format:'so-chi-lan-backup',version:1,project:'so-chi-lan',exportedAt:new Date().toISOString(),days,debts:debtData,settings:cs.exists?(cs.data().settings||{}):{}};
+    const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='so-chi-lan-backup-'+today()+'.json';
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+    m.textContent='Đã tạo bản sao lưu: '+ds.size+' ngày sổ, '+bs.size+' khoản nợ. Hãy lưu tệp ở nơi an toàn.';
+    toast('Đã tải bản sao lưu');
+  }catch(e){m.textContent='Sao lưu thất bại: '+((e&&e.code)||'lỗi máy chủ');toast('Không sao lưu được dữ liệu')}
+  b.disabled=false;
+};
+$('restoreBackup').onclick=()=>{if(!isAdmin){toast('Chỉ quản lý mới được khôi phục');return}$('restoreFile').click()};
+$('restoreFile').onchange=async e=>{
+  const file=e.target.files?.[0],m=$('backupMsg');
+  if(!file)return;
+  e.target.value='';
+  if(!db||!loaded||!isAdmin){toast('Cần đăng nhập tài khoản quản lý và kết nối dữ liệu chung');return}
+  if(file.size>50*1024*1024){toast('Tệp sao lưu lớn hơn giới hạn 50 MB');return}
+  try{
+    const data=JSON.parse(await file.text());
+    if(data?.format!=='so-chi-lan-backup'||data.version!==1||!data.days||!data.debts||typeof data.days!=='object'||typeof data.debts!=='object')throw new Error('Tệp không đúng định dạng sao lưu Sổ của chị Lan');
+    const dayEntries=Object.entries(data.days).filter(([id,r])=>/^\\d{4}-\\d{2}-\\d{2}$/.test(id)&&r&&r.date===id);
+    const debtEntries=Object.entries(data.debts).filter(([id,r])=>/^[A-Za-z0-9_-]{1,128}$/.test(id)&&r&&r.id===id&&typeof r.who==='string'&&Number.isFinite(Number(r.amt)));
+    if(dayEntries.length!==Object.keys(data.days).length||debtEntries.length!==Object.keys(data.debts).length)throw new Error('Tệp có bản ghi không hợp lệ; chưa khôi phục dữ liệu nào');
+    if(!confirm('Tệp có '+dayEntries.length+' ngày sổ và '+debtEntries.length+' khoản nợ. Ứng dụng chỉ thêm mục chưa tồn tại, không ghi đè mục cũ. Tiếp tục?'))return;
+    m.textContent='Đang kiểm tra dữ liệu hiện có trên máy chủ…';
+    const [oldDays,oldDebts]=await Promise.all([db.collection('days').get({source:'server'}),db.collection('debts').get({source:'server'})]);
+    const dayIds=new Set(oldDays.docs.map(x=>x.id)),debtIds=new Set(oldDebts.docs.map(x=>x.id));
+    const writes=[];
+    dayEntries.forEach(([id,r])=>{if(!dayIds.has(id))writes.push({col:'days',id,data:r})});
+    debtEntries.forEach(([id,r])=>{if(!debtIds.has(id))writes.push({col:'debts',id,data:r})});
+    let added=0;
+    for(let i=0;i<writes.length;i+=400){
+      const batch=db.batch();
+      writes.slice(i,i+400).forEach(w=>batch.set(db.collection(w.col).doc(w.id),w.data));
+      await batch.commit();added+=Math.min(400,writes.length-i);
+      m.textContent='Đang khôi phục… '+added+'/'+writes.length+' mục';
+    }
+    m.textContent='Hoàn tất. Đã thêm '+dayEntries.filter(([id])=>!dayIds.has(id)).length+' ngày sổ và '+debtEntries.filter(([id])=>!debtIds.has(id)).length+' khoản nợ. Dữ liệu đã có được giữ nguyên.';
+    toast('Khôi phục dữ liệu hoàn tất');
+  }catch(err){m.textContent='Khôi phục thất bại: '+(err&&err.message||'lỗi không rõ');toast('Không khôi phục được dữ liệu')}
+};
+  
 /* ---- sự kiện ---- */
 document.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-day]');if(!t)return;
