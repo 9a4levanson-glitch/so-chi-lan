@@ -883,8 +883,19 @@ $('role').textContent='Đang tải…';
     setStatus();if(!$('v-log').hidden)renderLog();
   },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
   db.collection('debts').orderBy('date','desc').onSnapshot(snap=>{
-    const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id&&typeof v.date==='string')r[v.id]=v});debts=r;
-    if(!$('v-debt').hidden)renderDebt();
+    // Chỉ áp dụng các tài liệu thay đổi; không dựng lại toàn bộ danh sách mỗi lần đồng bộ.
+    const changes=snap.docChanges();
+    if(!changes.length)return;
+    let changed=false;
+    changes.forEach(c=>{
+      const v=c.doc.data(),id=(v&&v.id)||c.doc.id;
+      if(c.type==='removed'||!v||!v.id||typeof v.date!=='string'){
+        if(Object.prototype.hasOwnProperty.call(debts,id)){delete debts[id];changed=true}
+      }else{
+        debts[v.id]=v;changed=true;
+      }
+    });
+    if(changed&&!$('v-debt').hidden)renderDebt();
   },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc sổ nợ Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'.';console.error('debts listener',e)});
 })();
 }
