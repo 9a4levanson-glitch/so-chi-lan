@@ -137,7 +137,7 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
     <div><div class="muted" style="font-size:13px">Email</div><div id="accountEmail" style="font-weight:600;overflow-wrap:anywhere">Đang tải…</div></div>
     <button id="accountBtn" style="min-height:42px">Đăng xuất</button>
   </div>
-  <div id="setLock" class="msg" hidden>Chỉ chủ app (hoặc người được chia sẻ quyền Editor) mới đổi được cài đặt và cấp quyền.</div>
+  <div id="setLock" class="msg" hidden>Chỉ tài khoản gốc mới được đổi cài đặt và cấp quyền tài khoản.</div>
   <h2>Cách tính</h2>
   <div class="card">
     <div class="g2"><div><label class="lbl" for="sFloat">Tiền để lại mỗi ngày</label><input id="sFloat" inputmode="numeric"></div>
@@ -401,20 +401,22 @@ $('undoBtn').onclick=async()=>{
 
 /* ---- cài đặt ---- */
 function renderSet(){
-  $('setLock').hidden=isAdmin;
-  ['sFloat','sRate','sStaff','saveSet','find','restoreBackup'].forEach(i=>$(i).disabled=!isAdmin);
+  $('setLock').hidden=isRoot;
+  ['sFloat','sRate','sStaff','saveSet','find'].forEach(i=>$(i).disabled=!isRoot);
+  $('restoreBackup').disabled=!isAdmin;
   $('sFloat').value=cfg.float.toLocaleString('vi-VN');$('sRate').value=cfg.rate;$('sStaff').checked=!!cfg.staffProfit;
-  $('sDen').innerHTML=[50,20,10,5,2,1].map(d=>`<tr><td>${d}k</td><td><input data-t="${d}" inputmode="numeric" value="${cfg.targets[d]}" style="text-align:right" ${isAdmin?'':'disabled'}></td><td><input data-c="${d}" inputmode="numeric" value="${cfg.caps[d]}" style="text-align:right" ${isAdmin?'':'disabled'}></td></tr>`).join('');
+  $('sDen').innerHTML=[50,20,10,5,2,1].map(d=>`<tr><td>${d}k</td><td><input data-t="${d}" inputmode="numeric" value="${cfg.targets[d]}" style="text-align:right" ${isRoot?'':'disabled'}></td><td><input data-c="${d}" inputmode="numeric" value="${cfg.caps[d]}" style="text-align:right" ${isRoot?'':'disabled'}></td></tr>`).join('');
   sumTargets();renderMembers();
 }
 function sumTargets(){const s=[50,20,10,5,2,1].reduce((a,d)=>a+num(document.querySelector(`[data-t="${d}"]`)?.value),0)*1000;$('sTot').textContent='Đơn vị: nghìn đồng. Tổng mức thường để: '+vnd(s)+(s!==num($('sFloat').value)?' (khác tiền để lại, app vẫn tự bù cho đủ)':'')}
 async function renderMembers(){
   const ids=Object.keys(members);
   let ps={};try{ps=user&&ids.length?await user.profiles(ids):{}}catch(e){}
-  $('members').innerHTML=ids.map(id=>`<div class="mem"><span>${esc(ps[id]?.name||'Người dùng')}${id===me?' (bạn)':''}</span><select data-role="${esc(id)}" ${isAdmin?'':'disabled'}><option value="manager"${members[id]==='manager'?' selected':''}>Quản lý</option><option value="staff"${members[id]==='staff'?' selected':''}>Nhân viên</option></select><button data-rm="${esc(id)}" aria-label="Bỏ quyền" ${isAdmin?'':'disabled'} style="padding:0">×</button></div>`).join('')||'<p class="muted">Chưa cấp quyền cho ai. Chủ app luôn là Quản lý.</p>';
+  $('members').innerHTML=ids.map(id=>`<div class="mem"><span>${esc(ps[id]?.name||'Người dùng')}${id===me?' (bạn)':''}</span><select data-role="${esc(id)}" ${isRoot?'':'disabled'}><option value="manager"${members[id]==='manager'?' selected':''}>Quản lý</option><option value="staff"${members[id]==='staff'?' selected':''}>Nhân viên</option></select><button data-rm="${esc(id)}" aria-label="Bỏ quyền" ${isRoot?'':'disabled'} style="padding:0">×</button></div>`).join('')||'<p class="muted">Chưa cấp quyền cho ai. Chủ app luôn là Quản lý.</p>';
 }
 async function saveCfg(){
   if(!db){ls.set('local:cfg',cfg);ls.set('local:members',members);return}
+  if(!isRoot)throw new Error('Chỉ tài khoản gốc được thay đổi cài đặt và quyền');
   await db.doc('app/config').set({settings:cfg,members});
 }
 $('exportBackup').onclick=async()=>{
@@ -484,8 +486,8 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.edit){openDate(t.dataset.edit);document.querySelector('nav [data-v=count]').click();toast('Sửa xong bấm "Cập nhật sổ ngày này"')}
   else if(t.dataset.delday){if(!t.classList.contains('sure')){t.classList.add('sure');t.textContent='Bấm lần nữa để xoá';setTimeout(()=>{if(t.isConnected){t.classList.remove('sure');t.textContent='Xoá'}},3000);return}try{await removeDay(t.dataset.delday)}catch(err){toast('Không xoá được')}}
   else if(t.dataset.day){openDate(t.dataset.day);document.querySelector('nav [data-v=count]').click()}
-  else if(t.dataset.rm){delete members[t.dataset.rm];try{await saveCfg();renderMembers()}catch(err){toast('Không lưu được quyền')}}
-  else if(t.dataset.add){members[t.dataset.add]='staff';$('find').value='';$('hits').innerHTML='';try{await saveCfg();renderMembers();toast('Đã cấp quyền Nhân viên')}catch(err){toast('Không lưu được quyền')}}
+  else if(t.dataset.rm){if(!isRoot){toast('Chỉ tài khoản gốc được bỏ quyền');return}delete members[t.dataset.rm];try{await saveCfg();renderMembers()}catch(err){toast('Không lưu được quyền')}}
+  else if(t.dataset.add){if(!isRoot){toast('Chỉ tài khoản gốc được cấp quyền');return}members[t.dataset.add]='staff';$('find').value='';$('hits').innerHTML='';try{await saveCfg();renderMembers();toast('Đã cấp quyền Nhân viên')}catch(err){toast('Không lưu được quyền')}}
 });
 $('dens').addEventListener('input',e=>{const d=e.target.dataset.d;if(d){cur.counts[d]=num(e.target.value);update()}});
 $('bank').addEventListener('input',e=>{cur.bank=num(e.target.value);update()});
@@ -503,15 +505,16 @@ const shift=n=>{const [y,m,d]=$('date').value.split('-').map(Number);openDate(ym
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
 $('month').onchange=renderLog;
 $('sDen').addEventListener('input',sumTargets);$('sFloat').addEventListener('input',sumTargets);
-$('members').addEventListener('change',async e=>{const id=e.target.dataset.role;if(id){members[id]=e.target.value;try{await saveCfg()}catch(err){toast('Không lưu được quyền')}}});
+$('members').addEventListener('change',async e=>{const id=e.target.dataset.role;if(id){if(!isRoot){toast('Chỉ tài khoản gốc được thay đổi quyền');renderMembers();return}members[id]=e.target.value;try{await saveCfg()}catch(err){toast('Không lưu được quyền')}}});
 $('find').addEventListener('focus',()=>search(''));
 $('find').addEventListener('input',e=>search(e.target.value));
 async function search(q){
-  if(!user||!isAdmin)return;
+  if(!user||!isRoot)return;
   let hits=[];try{hits=await user.search(q)||[]}catch(e){}
   $('hits').innerHTML=hits.filter(h=>h.id&&h.id!==me&&!members[h.id]).slice(0,6).map(h=>`<button data-add="${esc(h.id)}">${esc(h.name||'Người dùng')} <span class="muted">${esc(h.email||'')}</span></button>`).join('')||(q?'<p class="muted">Không tìm thấy. Người đó cần mở app và đăng nhập Google một lần trước.</p>':'');
 }
 $('saveSet').onclick=async()=>{
+  if(!isRoot){toast('Chỉ tài khoản gốc được thay đổi cài đặt');return}
   const n={float:num($('sFloat').value)||DEF.float,rate:parseFloat(String($('sRate').value).replace(',','.'))||0,staffProfit:$('sStaff').checked,targets:{},caps:{}};
   [50,20,10,5,2,1].forEach(d=>{n.targets[d]=num(document.querySelector(`[data-t="${d}"]`).value);n.caps[d]=num(document.querySelector(`[data-c="${d}"]`).value)});
   cfg=n;try{await saveCfg();toast('Đã lưu cài đặt')}catch(e){toast('Không lưu được cài đặt')}update();renderSet();
