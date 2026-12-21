@@ -619,6 +619,16 @@ async function persist(r){
   }
 }
 $('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa tải được dữ liệu chung; chưa thể lưu an toàn');return}lastSaved[cur.date]=null;const ok=await flush();if(ok)toast('Đã lưu sổ '+fmtDate(cur.date))};
+addEventListener('online',()=>{
+  if(!db||!loaded)return;
+  const draft=ls.get('draft:'+cur.date);
+  if(draft&&draft.dirty&&canSaveDate(cur.date)&&!conflicts[cur.date]){
+    cur=JSON.parse(JSON.stringify(draft));
+    delete cur.dirty;
+    toast('Đã có mạng trở lại · đang đồng bộ bản nhập');
+    queueSave();
+  }
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
 addEventListener('pagehide',()=>flush());
 addEventListener('beforeunload',()=>{flush()});
