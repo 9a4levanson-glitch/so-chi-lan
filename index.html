@@ -199,15 +199,25 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
 <div class="undo" id="undo" hidden><span id="undoTxt"></span><button id="undoBtn">Hoàn tác</button></div>
 
 <script src="firebase-config.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 /* ===== KẾT NỐI FIREBASE (thay cho dữ liệu chung của Claude) ===== */
 const FB_ROOTS = ['lethuylan021172@gmail.com','thai99cpr@gmail.com','9a4levanson@gmail.com'];
+let firebaseSdkLoadPromise=null;
+function ensureFirebaseSdk(){
+  if(window.firebase?.apps)return Promise.resolve();
+  if(firebaseSdkLoadPromise)return firebaseSdkLoadPromise;
+  const sources=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'];
+  firebaseSdkLoadPromise=sources.reduce((chain,src)=>chain.then(()=>new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=src;script.async=true;
+    script.onload=resolve;script.onerror=()=>reject(new Error('Không tải được thư viện Firebase'));
+    document.head.appendChild(script);
+  })),Promise.resolve());
+  return firebaseSdkLoadPromise;
+}
 window.claude = {
   async use(name){
-    if (String(FIREBASE_CONFIG.apiKey).startsWith('DÁN')) return null; // chưa cấu hình: chạy trên máy này
+    if (typeof FIREBASE_CONFIG==='undefined'||String(FIREBASE_CONFIG.apiKey||'').startsWith('DÁN')) return null; // chưa cấu hình: chạy trên máy này
+    await ensureFirebaseSdk();
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     const auth = firebase.auth(), fs = firebase.firestore();
     try { fs.settings({experimentalForceLongPolling:true, useFetchStreams:false, merge:true}); } catch(e) {}
