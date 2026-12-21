@@ -832,7 +832,7 @@ async function persist(r){
   if(saving){again.set(r.date,JSON.parse(JSON.stringify(r)));saveLbl('Đang lưu lên máy chủ…');return false}
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
-  const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
+  let rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
   try{
     if(db){
       const ref=db.doc('days/'+r.date);
