@@ -286,7 +286,7 @@ const DAY_START=5; // sang ngày mới lúc 5 giờ sáng
 const today=()=>{const d=new Date();d.setHours(d.getHours()-DAY_START);return ymd(d)};
 const fmtDate=s=>{const [y,m,d]=s.split('-');const w=['CN','T2','T3','T4','T5','T6','T7'][new Date(+y,+m-1,+d).getDay()];return w+', '+d+'/'+m+'/'+y};
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
-const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){console.warn('Local storage write failed:',e&&e.message);return false}}};
 
 const GPH=['Ví dụ: tiền lấy nước','Ví dụ: hoá đơn bia','Ví dụ: bánh kẹo'];
 const GQ=['Nước ngọt','Bia','Bánh kẹo','Mì gói','Gạo','Đá','Hoá đơn điện'];
@@ -357,7 +357,11 @@ function update(){
   else if(c.short>0)m.push(`<div class="msg">Tiền mặt không đủ để chia đủ ${vnd(cfg.float)}: còn thiếu <b>${vnd(c.short)}</b>. Hãy đổi thêm tiền lẻ.</div>`);
   else m.push('<div class="msg ok">Đã chia đủ '+vnd(cfg.float)+'. Dòng màu cam là mệnh giá phải để nhiều hơn mức thường, do mệnh giá khác bị thiếu.</div>');
   $('keepMsg').innerHTML=m.join('');
-  if(!opening)ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
+  if(!opening){
+    const kept=ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
+    if(!kept&&!draftStorageWarned){toast('Không lưu được bản nháp trên điện thoại. Hãy giữ ứng dụng mở để đồng bộ lên máy chủ.');draftStorageWarned=true}
+    else if(kept)draftStorageWarned=false;
+  }
   if(typeof queueSave==='function'&&!opening)queueSave();
 }
 function setStatus(){
@@ -586,6 +590,7 @@ function canSaveDate(d){return role==='manager'||(role==='staff'&&d===today())}
 const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
 let saveTimer=null,saving=false,again=new Map(),lastSaved={},saveTimes={},saveErrors={},baseAt={},conflicts={},openedExisting=false,editedOnce=false;
+let draftStorageWarned=false;
 function saveLbl(t){$('save').textContent=t}
 function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(conflicts[cur.date]){saveLbl('Xung đột dữ liệu · chưa ghi đè');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}if(saveErrors[cur.date]){saveLbl('Lỗi lưu · chạm để thử lại');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date],at=t?' lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'';saveLbl((db?'Đã đồng bộ':'Đã lưu trên thiết bị')+at);return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
 function queueSave(){if(!canSaveDate(cur.date))return;if(conflicts[cur.date]){refreshSaveLabel();return}if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}delete saveErrors[cur.date];clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(()=>{saveTimer=null;flush()},1500)}
