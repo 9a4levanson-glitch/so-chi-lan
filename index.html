@@ -832,17 +832,28 @@ async function persist(r){
   if(saving){again.set(r.date,JSON.parse(JSON.stringify(r)));saveLbl('Đang lưu lên máy chủ…');return false}
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
-  const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
+  let rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
   try{
     if(db){
       const ref=db.doc('days/'+r.date);
       pendingWriteKeys[r.date]=k;
+      let committedRecord=rec;
       await db.runTransaction(async tx=>{
         const snap=await tx.get(ref);
         const actual=snap.exists?(Number(snap.data()?.at)||0):null;
-        if(actual!==expectedBase)throw new Error('SO_CONFLICT');
+        if(actual!==expectedBase){
+          // Một tài khoản/thiết bị khác có thể đã ghi đúng cùng nội dung.
+          // Nếu dữ liệu nghiệp vụ trùng hoàn toàn, coi đây là lưu idempotent,
+          // không báo xung đột giả và cũng không ghi đè metadata của máy chủ.
+          if(snap.exists&&key(snap.data())===k){
+            committedRecord=snap.data();
+            return;
+          }
+          throw new Error('SO_CONFLICT');
+        }
         tx.set(ref,rec);
       });
+      rec=committedRecord;
     }
     records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
     // Lưu dấu lần ghi thành công trước khi listener nhận snapshot trễ.
