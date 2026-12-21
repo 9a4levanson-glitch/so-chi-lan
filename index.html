@@ -125,6 +125,8 @@ nav button[aria-current=true]{color:var(--acc);box-shadow:inset 0 3px 0 var(--ac
 </section>
 
 <section id="v-log" hidden>
+  <h2>Bản nhập đang chờ xử lý</h2>
+  <div class="card" id="draftRecovery"><p class="muted">Đang kiểm tra bản nhập trên thiết bị…</p></div>
   <h2>Sổ theo ngày</h2>
   <div class="row"><input type="month" id="month" class="grow"></div>
   <div class="card sum" id="monthSum"></div>
@@ -386,7 +388,23 @@ function openDate(d){
   if((pend||(!r&&dr&&dr.date===d))&&!conflicts[d])queueSave();
 }
 
-/* ---- sổ ngày ---- */
+/* ---- rà soát bản nhập cục bộ ---- */
+function renderDraftRecovery(){
+  const box=$('draftRecovery');if(!box)return;
+  const drafts=[];
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(!k||!k.startsWith('draft:'))continue;
+      const d=ls.get(k);
+      if(d&&d.dirty&&/^\\d{4}-\\d{2}-\\d{2}$/.test(d.date||'')&&k==='draft:'+d.date)
+        drafts.push({date:d.date,conflict:!!(conflicts[d.date]||ls.get('conflict:'+d.date))});
+    }
+  }catch(e){}
+  drafts.sort((a,b)=>b.date.localeCompare(a.date));
+  if(!drafts.length){box.innerHTML='<p class="muted" style="margin:0">Không có bản nhập nào đang chờ xử lý trên thiết bị này.</p>';return}
+  box.innerHTML='<p class="muted" style="margin:0 0 8px">Có '+drafts.length+' bản nhập chưa được xác nhận đã đồng bộ. Mở từng ngày để kiểm tra. Ứng dụng không tự ghi đè dữ liệu máy chủ.</p>'+drafts.map(d=>'<div class="row" style="align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)"><div class="grow"><b>'+esc(fmtDate(d.date))+'</b><div class="muted">'+(d.conflict?'Cần đối chiếu dữ liệu':'Chưa xác nhận trạng thái đồng bộ')+'</div></div><button data-draft-open="'+esc(d.date)+'">Mở bản nhập</button></div>').join('');
+}
 function renderLog(){
   const mo=$('month').value||today().slice(0,7);
   const list=Object.values(records).filter(r=>r.date&&r.date.startsWith(mo)).sort((a,b)=>b.date.localeCompare(a.date));
@@ -394,6 +412,7 @@ function renderLog(){
   const T=list.reduce((a,r)=>({t:a.t+(r.total||0),v:a.v+(r.revenue||0),p:a.p+(r.profit||0),g:a.g+gSum(r)}),{t:0,v:0,p:0,g:0});
   $('monthSum').innerHTML=`<div><span>Số ngày có sổ</span><span>${list.length}</span></div><div><span>Tổng tiền bán trong tháng</span><span>${vnd(T.t)}</span></div><div class="big"><span>Tiền bán được</span><span>${vnd(T.v)}</span></div><div><span>Tổng tiền lấy hàng</span><span>${vnd(T.g)}</span></div>`+(seeP?`<div><span>Lợi nhuận tháng</span><span style="color:var(--acc)">${vnd(T.p)}</span></div>`:'');
   $('days').innerHTML=list.map(r=>`<div class="day" data-day="${esc(r.date)}"><span>${esc(fmtDate(r.date))}</span><b class="r">${vnd(r.revenue)}</b><span class="muted">Tổng ${vnd(r.total)}${gSum(r)?' · lấy hàng '+vnd(gSum(r)):''}${r.edits?' · đã sửa '+(+r.edits||0)+' lần':''}${r.note?' · '+esc(r.note):''}</span><span class="muted r">${seeP?'LN '+vnd(r.profit):''}</span>${acts(r.date)}</div>`).join('')||'<p class="muted">Tháng này chưa có sổ nào.</p>';
+  renderDraftRecovery();
 }
 
 function canEditDay(d){return role==='manager'||(role==='staff'&&d===today())}
@@ -526,6 +545,7 @@ document.addEventListener('click',async e=>{
   else if(t.dataset.gr!=null){cur.goods.splice(+t.dataset.gr,1);cur.goods=padG(cur.goods);renderGoods();update()}
   else if(t.dataset.or!=null){cur.others.splice(+t.dataset.or,1);renderOthers();update()}
   else if(t.dataset.v){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b===t));['count','log','debt','set'].forEach(v=>$('v-'+v).hidden=v!==t.dataset.v);document.querySelector('.datebar').hidden=t.dataset.v==='debt';if(t.dataset.v==='debt')renderDebt();$('saveBar').hidden=t.dataset.v!=='count';if(t.dataset.v==='log')renderLog();if(t.dataset.v==='set')renderSet();scrollTo(0,0)}
+  else if(t.dataset.draftOpen){openDate(t.dataset.draftOpen);document.querySelector('nav [data-v=count]').click();toast(conflicts[t.dataset.draftOpen]?'Bản nhập cần đối chiếu trước khi lưu':'Đã mở bản nhập trên thiết bị');}
   else if(t.dataset.edit){openDate(t.dataset.edit);document.querySelector('nav [data-v=count]').click();toast('Sửa xong bấm "Cập nhật sổ ngày này"')}
   else if(t.dataset.delday){if(!t.classList.contains('sure')){t.classList.add('sure');t.textContent='Bấm lần nữa để xoá';setTimeout(()=>{if(t.isConnected){t.classList.remove('sure');t.textContent='Xoá'}},3000);return}try{await removeDay(t.dataset.delday)}catch(err){toast('Không xoá được')}}
   else if(t.dataset.day){openDate(t.dataset.day);document.querySelector('nav [data-v=count]').click()}
