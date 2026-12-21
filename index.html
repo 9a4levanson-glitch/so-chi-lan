@@ -885,10 +885,12 @@ if(0)$('v-debt').addEventListener('click',async e=>{
 
 /* ---- khởi động 2 ---- */
 function isRootAccount(){
-  // Chế độ lưu cục bộ phải hoạt động ngay cả khi Firebase SDK chưa tải được.
-  if(typeof firebase==='undefined'||!firebase.apps?.length)return false;
-  const email=String(firebase.auth().currentUser?.email||'').trim().toLowerCase();
-  return FB_ROOTS.includes(email);
+  // Chế độ lưu cục bộ phải hoạt động cả khi Firebase SDK chỉ tải được một phần.
+  try{
+    if(typeof firebase==='undefined'||typeof firebase.auth!=='function'||!firebase.apps?.length)return false;
+    const email=String(firebase.auth().currentUser?.email||'').trim().toLowerCase();
+    return FB_ROOTS.includes(email);
+  }catch(e){return false}
 }
 function applyRole(){
   if(isRootAccount()){isRoot=true;isAdmin=true;}
