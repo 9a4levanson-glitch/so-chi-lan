@@ -656,7 +656,8 @@ $('del').onclick=async()=>{
 };
 
 /* ---- sổ ghi nợ ---- */
-let debts={},dUndo=null,dBusy=false;
+let debts={},dUndo=null,dBusy=false,debtHistoryLimit=50;
+const DEBT_HISTORY_PAGE=50;
 const nk=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 const fmtTime=t=>{const d=new Date(t||0);return pad(d.getHours())+':'+pad(d.getMinutes())+' ngày '+pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()};
 function canDebt(){return role==='manager'||role==='staff'}
@@ -673,7 +674,9 @@ function renderDebt(){
   $('dNames').innerHTML=[...new Map(all.map(x=>[nk(x.who),x.who])).values()].map(n=>`<option value="${esc(n)}">`).join('');
   const ol=open.filter(m),ph=paid.filter(m),os=ol.reduce((s,x)=>s+(+x.amt||0),0);
   $('dList').innerHTML=(q&&ol.length>1?`<div class="dl2"><span><b>Cộng ${ol.length} khoản</b></span><b class="owe">${vnd(os)}</b></div>`:'')+ol.map(x=>`<div class="dl2"><div><b>${esc(x.who)}</b><br><span class="muted">Nợ lúc ${esc(fmtTime(x.at))} · ghi bởi <span data-actor="${esc(x.by||'')}">${x.by?'đang tải':'không rõ'}</span></span></div><b class="owe">${vnd(x.amt)}</b>${ok?`<div class="dbtn"><button class="pri" data-dpaid="${esc(x.id)}">Đã trả</button>${role==='manager'?`<button class="dx" data-ddel="${esc(x.id)}" aria-label="Xoá khoản ghi nhầm">Xoá</button>`:''}</div>`:''}</div>`).join('')||`<p class="muted" style="margin:4px 0">${q?'Tên này không còn nợ.':'Không ai đang nợ.'}</p>`;
-  $('dHist').innerHTML=ph.slice(0,150).map(x=>`<div class="dl2"><div><b>${esc(x.who)}</b><br><span class="muted">Nợ lúc ${esc(fmtTime(x.at))}<br>Trả lúc ${esc(fmtTime(x.paidAt))} · bởi <span data-actor="${esc(x.paidBy||'')}">${x.paidBy?'đang tải':'không rõ'}</span></span></div><b class="pay">${vnd(x.amt)}</b></div>`).join('')||'<p class="muted" style="margin:4px 0">Chưa có khoản nào đã trả.</p>';
+  const shownPaid=ph.slice(0,debtHistoryLimit);
+  $('dHist').innerHTML=shownPaid.map(x=>`<div class="dl2"><div><b>${esc(x.who)}</b><br><span class="muted">Nợ lúc ${esc(fmtTime(x.at))}<br>Trả lúc ${esc(fmtTime(x.paidAt))} · bởi <span data-actor="${esc(x.paidBy||'')}">${x.paidBy?'đang tải':'không rõ'}</span></span></div><b class="pay">${vnd(x.amt)}</b></div>`).join('')||'<p class="muted" style="margin:4px 0">Chưa có khoản nào đã trả.</p>';
+  if(ph.length>shownPaid.length)$('dHist').insertAdjacentHTML('beforeend',`<button type="button" data-dmore="1" style="width:100%;margin-top:10px">Xem thêm ${Math.min(DEBT_HISTORY_PAGE,ph.length-shownPaid.length)} khoản · còn ${ph.length-shownPaid.length}</button>`);
   const actorIds=[...new Set(all.flatMap(x=>[x.by,x.paidBy]).filter(Boolean))];
   if(user&&actorIds.length)user.profiles(actorIds).then(ps=>document.querySelectorAll('[data-actor]').forEach(el=>{const n=ps?.[el.dataset.actor]?.name;if(n)el.textContent=n})).catch(()=>{});
 }
@@ -724,12 +727,14 @@ async function addDebt(){
 $('dOwe').onclick=addDebt;
 $('dAmt').addEventListener('keydown',e=>{if(e.key==='Enter')addDebt()});
 $('dAmt').addEventListener('blur',e=>{const a=num(e.target.value);e.target.value=a?a.toLocaleString('vi-VN'):''});
-$('dFind').addEventListener('input',renderDebt);
+$('dFind').addEventListener('input',()=>{debtHistoryLimit=DEBT_HISTORY_PAGE;renderDebt()});
 setInterval(()=>{if(!$('v-debt').hidden)$('dNow').textContent='Giờ ghi nợ: '+fmtTime(Date.now())+' (tự động)'},30000);
 const sure=(b,txt,back)=>{if(b.classList.contains('sure'))return true;b.classList.add('sure');b.textContent=txt;setTimeout(()=>{if(b.isConnected){b.classList.remove('sure');b.textContent=back}},3000);return false};
 $('v-debt').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.dpaid){
+  if(b.dataset.dmore){
+    debtHistoryLimit+=DEBT_HISTORY_PAGE;renderDebt();return;
+  }else if(b.dataset.dpaid){
     const x=debts[b.dataset.dpaid];if(!x||!sure(b,'Bấm lần nữa để xác nhận đã trả','Đã trả'))return;
     try{await putDebt({...x,paid:true,paidAt:Date.now(),paidBy:me||''});renderDebt();showUndo(x.who+' đã trả '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Hãy tải lại sổ nợ trước khi thao tác.':'Lưu không được, kiểm tra mạng')}
   }else if(b.dataset.ddel){
