@@ -502,7 +502,7 @@ function fillForm(){
   $('note').value=cur.note||'';
   renderOthers();renderGoods();update();
 }
-function update(){
+function update(skipDraftPersist=false){
   const c=calc(cur),seeP=role==='manager'||cfg.staffProfit;
   DEN.forEach(d=>$('s'+d).textContent=vnd((cur.counts[d]||0)*d*1000));
   $('gTot').textContent=vnd(gSum(cur));
@@ -524,7 +524,7 @@ function update(){
   else if(c.short>0)m.push(`<div class="msg">Tiền mặt không đủ để chia đủ ${vnd(cfg.float)}: còn thiếu <b>${vnd(c.short)}</b>. Hãy đổi thêm tiền lẻ.</div>`);
   else m.push('<div class="msg ok">Đã chia đủ '+vnd(cfg.float)+'. Dòng màu cam là mệnh giá phải để nhiều hơn mức thường, do mệnh giá khác bị thiếu.</div>');
   $('keepMsg').innerHTML=m.join('');
-  if(!opening){
+  if(!opening&&!skipDraftPersist){
     // Khi đã phát hiện xung đột, giữ nguyên mốc máy chủ mà bản nháp được tạo từ đó.
     // Không thay mốc cũ bằng phiên bản mới vừa tải, nếu không lần mở sau có thể
     // hiểu nhầm bản nháp cũ là an toàn để tự đồng bộ.
@@ -1132,7 +1132,7 @@ function applyRole(){
   role=isAdmin?'manager':(mine||'view');
   if(isRoot)role='manager';
   $('role').textContent=(isRoot?'Tài khoản gốc':{manager:'Quản lý',staff:'Nhân viên',view:'Chỉ xem'}[role])+(local?' · máy này':'');
-  setStatus();update();
+  setStatus();update(true);
   if(!$('v-debt').hidden)renderDebt();
 }
 renderDens();$('month').value=today().slice(0,7);openDate(today());
