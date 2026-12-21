@@ -388,7 +388,14 @@ let undoRec=null;
 async function removeDay(d){
   const r=records[d];if(!r)return;
   clearTimeout(saveTimer);saveTimer=null;ls.set('draft:'+d,null);lastSaved[d]=null;
-  if(db)await db.doc('days/'+d).delete();
+  if(db){
+    await db.runTransaction(async tx=>{
+      const ref=db.doc('days/'+d),snap=await tx.get(ref);
+      if(!snap.exists||Number(snap.data()?.at||0)!==Number(r.at||0)||key(snap.data())!==key(r))
+        throw new Error('DAY_DELETE_CONFLICT');
+      tx.delete(ref);
+    });
+  }
   delete records[d];if(!db)ls.set('local:days',records);
   undoRec=r;$('undoTxt').textContent='Đã xoá sổ '+fmtDate(d);$('undo').hidden=false;
   clearTimeout(removeDay.t);removeDay.t=setTimeout(()=>{$('undo').hidden=true;undoRec=null},8000);
@@ -396,7 +403,16 @@ async function removeDay(d){
 }
 $('undoBtn').onclick=async()=>{
   const r=undoRec;if(!r)return;$('undo').hidden=true;undoRec=null;
-  try{if(db)await db.doc('days/'+r.date).set(r);records[r.date]=r;lastSaved[r.date]=key(r);if(!db)ls.set('local:days',records);toast('Đã khôi phục');renderLog();if(cur.date===r.date)openDate(r.date)}catch(e){toast('Không khôi phục được')}
+  try{
+    if(db)await db.runTransaction(async tx=>{
+      const ref=db.doc('days/'+r.date),snap=await tx.get(ref);
+      if(snap.exists)throw new Error('DAY_UNDO_CONFLICT');
+      tx.set(ref,r);
+    });
+    records[r.date]=r;lastSaved[r.date]=key(r);baseAt[r.date]=Number(r.at)||0;
+    if(!db)ls.set('local:days',records);
+    toast('Đã khôi phục');renderLog();if(cur.date===r.date)openDate(r.date)
+  }catch(e){toast(e?.message==='DAY_UNDO_CONFLICT'?'Ngày này đã được tạo lại trên máy chủ; không ghi đè dữ liệu mới.':'Không khôi phục được')}
 };
 
 /* ---- cài đặt ---- */
