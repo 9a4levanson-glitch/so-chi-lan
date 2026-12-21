@@ -23,7 +23,13 @@ async function openOfflineApp(page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.clear());
+  // addInitScript runs again after page.reload(); clear only once per isolated test tab.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('__so_chi_lan_offline_test_initialized') !== '1') {
+      localStorage.clear();
+      sessionStorage.setItem('__so_chi_lan_offline_test_initialized', '1');
+    }
+  });
 });
 
 test('offline draft is recovered after reloading the page', async ({ page }) => {
