@@ -1,14 +1,22 @@
 const { test, expect } = require('@playwright/test');
 
 async function openOfflineApp(page) {
-  // Force the app's documented unconfigured-Firebase fallback before any SDK initialization.
-  // Firebase SDK requests are also blocked so these tests cannot touch live accounts or Firestore.
-  await page.route('**/firebase-config.js', route => route.fulfill({
-    status: 200,
-    contentType: 'application/javascript',
-    body: "const FIREBASE_CONFIG = { apiKey: 'DÁN_API_KEY' };"
-  }));
-  await page.route('https://www.gstatic.com/firebasejs/**', route => route.abort());
+  // Route all requests so the test deterministically substitutes the Firebase config.
+  // This prevents authentication and Firestore initialization; no live account is used.
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === 'https://9a4levanson-glitch.github.io' && url.pathname.endsWith('/firebase-config.js')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: "const FIREBASE_CONFIG = { apiKey: 'DÁN_API_KEY' };"
+      });
+    }
+    if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+      return route.abort();
+    }
+    return route.continue();
+  });
   await page.goto('./', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#status')).toContainText('Đang lưu trên máy này', { timeout: 20_000 });
   await expect(page.locator('#save')).toBeEnabled();
