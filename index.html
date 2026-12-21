@@ -559,8 +559,12 @@ function openDate(d){
   // thực tế đã thành công. Ghi nhận trạng thái này trước khi kiểm tra baseAt;
   // nếu không, kiểm tra baseAt cũ bên dưới sẽ bật lại cờ xung đột vừa gỡ.
   const alreadySaved=!!(pend&&r&&key(dr)===key(r));
+  // Khi không có bản nháp đang chờ lưu, bản ghi máy chủ là nguồn chuẩn.
+  // Không được giữ cờ xung đột cũ từ một lần kiểm thử trước và chặn người dùng
+  // ngay khi chỉ mở xem ngày; nháp dirty khác nội dung vẫn được bảo vệ bên dưới.
+  const safeServerOpen=!!(r&&!pend);
   cur=pend?JSON.parse(JSON.stringify(dr)):(r?JSON.parse(JSON.stringify({date:d,counts:r.counts,bank:r.bank||0,others:r.others||[],note:r.note||'',goods:r.goods||[]})):(dr&&dr.date===d?dr:blank(d)));
-  if(alreadySaved){
+  if(alreadySaved||safeServerOpen){
     conflicts[d]=false;ls.set('conflict:'+d,false);
     baseAt[d]=Number(r.at)||0;lastSaved[d]=key(r);saveTimes[d]=Date.now();
     cur.baseAt=baseAt[d];
@@ -570,7 +574,8 @@ function openDate(d){
   DEN.forEach(x=>cur.counts[x]=cur.counts[x]||0);
   cur.goods=padG(cur.goods);
   openedExisting=!!r;editedOnce=false;baseAt[d]=r?(Number(r.at)||0):null;
-  conflicts[d]=alreadySaved?false:!!ls.get('conflict:'+d);
+  conflicts[d]=(alreadySaved||safeServerOpen)?false:!!ls.get('conflict:'+d);
+  if(safeServerOpen)ls.set('conflict:'+d,false);
   if(pend&&db&&loaded&&!alreadySaved){
     const hasBase=Object.prototype.hasOwnProperty.call(dr,'baseAt');
     const draftBase=hasBase?dr.baseAt:undefined;
