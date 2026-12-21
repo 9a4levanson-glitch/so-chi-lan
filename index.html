@@ -219,12 +219,26 @@ window.claude = {
     catch(e) { console.warn('Không cập nhật được hồ sơ người dùng:', e && (e.code||e.message)); }
     if (name === 'db') return fs;
     const email = (u.email||'').toLowerCase();
+    // Cache hồ sơ ngắn hạn trong phiên và gộp các lần đọc cùng UID đang chạy.
+    const profileCache=new Map(),profileLoads=new Map(),PROFILE_TTL=5*60*1000;
+    const loadProfile=async id=>{
+      const cached=profileCache.get(id);
+      if(cached&&Date.now()-cached.at<PROFILE_TTL)return cached.data;
+      if(profileLoads.has(id))return profileLoads.get(id);
+      const task=fs.doc('users/'+id).get().then(d=>{
+        const data=d.exists?d.data():null;
+        profileCache.set(id,{data,at:Date.now()});
+        return data;
+      }).finally(()=>profileLoads.delete(id));
+      profileLoads.set(id,task);
+      return task;
+    };
     return {
       id: async()=>u.uid,
       isOwner: async()=>FB_ROOTS.includes(email),
       canEdit: async()=>false, // Chỉ tài khoản gốc được quản lý cài đặt và cấp quyền
       me: async()=>({id:u.uid,name:u.displayName||email,email}),
-      profiles: async ids=>{const o={};await Promise.all((ids||[]).map(async id=>{try{const d=await fs.doc('users/'+id).get();if(d.exists)o[id]=d.data()}catch(e){}}));return o},
+      profiles: async ids=>{const o={};await Promise.all([...new Set(ids||[])].filter(Boolean).map(async id=>{try{const p=await loadProfile(id);if(p)o[id]=p}catch(e){}}));return o},
       search: async q=>{const sn=await fs.collection('users').limit(200).get();const t=String(q||'').toLowerCase();
         return sn.docs.map(d=>({id:d.id,...d.data()})).filter(x=>!t||String(x.name||'').toLowerCase().includes(t)||String(x.email||'').includes(t))}
     };
