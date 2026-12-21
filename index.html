@@ -530,7 +530,7 @@ function update(){
     // hiểu nhầm bản nháp cũ là an toàn để tự đồng bộ.
     const priorDraft=ls.get('draft:'+cur.date);
     const preserveConflictBase=!!conflicts[cur.date]&&priorDraft&&priorDraft.date===cur.date&&Object.prototype.hasOwnProperty.call(priorDraft,'baseAt');
-    const draftBase=preserveConflictBase?priorDraft.baseAt:(baseAt[cur.date]??null);
+    const draftBase=preserveConflictBase?priorDraft.baseAt:(db&&!loaded?'__SO_WAITING_FOR_SERVER_BASELINE__':(baseAt[cur.date]??null));
     const kept=ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:draftBase}));
     if(!kept&&!draftStorageWarned){toast('Không lưu được bản nháp trên điện thoại. Hãy giữ ứng dụng mở để đồng bộ lên máy chủ.');draftStorageWarned=true}
     else if(kept)draftStorageWarned=false;
@@ -578,8 +578,15 @@ function openDate(d){
   if(safeServerOpen)ls.set('conflict:'+d,false);
   if(pend&&db&&loaded&&!alreadySaved){
     const hasBase=Object.prototype.hasOwnProperty.call(dr,'baseAt');
-    const draftBase=hasBase?dr.baseAt:undefined;
+    let draftBase=hasBase?dr.baseAt:undefined;
     const serverBase=r?(Number(r.at)||0):null;
+    // Bản nháp được tạo khi chưa tải xong máy chủ không thể đã ghi lên Firestore
+    // (queueSave chặn lưu lúc !loaded). Vì vậy có thể gắn nó với baseline máy chủ
+    // đầu tiên mà không bỏ qua một chỉnh sửa từ thiết bị khác.
+    if(draftBase==='__SO_WAITING_FOR_SERVER_BASELINE__'){
+      draftBase=serverBase;
+      ls.set('draft:'+d,Object.assign({},dr,{baseAt:serverBase}));
+    }
     if(!hasBase||draftBase!==serverBase){conflicts[d]=true;ls.set('conflict:'+d,true);}
   }
   if(r&&(!pend||alreadySaved))lastSaved[d]=key(r);
