@@ -457,19 +457,24 @@ $('restoreFile').onchange=async e=>{
     if(dayEntries.length!==Object.keys(data.days).length||debtEntries.length!==Object.keys(data.debts).length)throw new Error('Tệp có bản ghi không hợp lệ; chưa khôi phục dữ liệu nào');
     if(!confirm('Tệp có '+dayEntries.length+' ngày sổ và '+debtEntries.length+' khoản nợ. Ứng dụng chỉ thêm mục chưa tồn tại, không ghi đè mục cũ. Tiếp tục?'))return;
     m.textContent='Đang kiểm tra dữ liệu hiện có trên máy chủ…';
-    const [oldDays,oldDebts]=await Promise.all([db.collection('days').get({source:'server'}),db.collection('debts').get({source:'server'})]);
-    const dayIds=new Set(oldDays.docs.map(x=>x.id)),debtIds=new Set(oldDebts.docs.map(x=>x.id));
-    const writes=[];
-    dayEntries.forEach(([id,r])=>{if(!dayIds.has(id))writes.push({col:'days',id,data:r})});
-    debtEntries.forEach(([id,r])=>{if(!debtIds.has(id))writes.push({col:'debts',id,data:r})});
-    let added=0;
-    for(let i=0;i<writes.length;i+=400){
-      const batch=db.batch();
-      writes.slice(i,i+400).forEach(w=>batch.set(db.collection(w.col).doc(w.id),w.data));
-      await batch.commit();added+=Math.min(400,writes.length-i);
-      m.textContent='Đang khôi phục… '+added+'/'+writes.length+' mục';
+    const writes=[
+      ...dayEntries.map(([id,data])=>({col:'days',id,data})),
+      ...debtEntries.map(([id,data])=>({col:'debts',id,data}))
+    ];
+    let addedDays=0,addedDebts=0,skipped=0,done=0;
+    for(const w of writes){
+      const ref=db.collection(w.col).doc(w.id);
+      const inserted=await db.runTransaction(async tx=>{
+        const snap=await tx.get(ref);
+        if(snap.exists)return false;
+        tx.set(ref,w.data);
+        return true;
+      });
+      if(inserted){if(w.col==='days')addedDays++;else addedDebts++}else skipped++;
+      done++;
+      if(done%10===0||done===writes.length)m.textContent='Đang khôi phục an toàn… '+done+'/'+writes.length+' mục';
     }
-    m.textContent='Hoàn tất. Đã thêm '+dayEntries.filter(([id])=>!dayIds.has(id)).length+' ngày sổ và '+debtEntries.filter(([id])=>!debtIds.has(id)).length+' khoản nợ. Dữ liệu đã có được giữ nguyên.';
+    m.textContent='Hoàn tất. Đã thêm '+addedDays+' ngày sổ và '+addedDebts+' khoản nợ; bỏ qua '+skipped+' mục đã tồn tại. Không ghi đè dữ liệu cũ.';
     toast('Khôi phục dữ liệu hoàn tất');
   }catch(err){m.textContent='Khôi phục thất bại: '+(err&&err.message||'lỗi không rõ');toast('Không khôi phục được dữ liệu')}
 };
