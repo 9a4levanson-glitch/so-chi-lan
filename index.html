@@ -234,6 +234,7 @@ nav button[aria-current=true]{
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
 
+body.keyboard-open .savebar,body.keyboard-open nav{display:none!important}
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#b51f32">
@@ -1321,6 +1322,45 @@ $('role').textContent='Đang tải…';
   },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc sổ nợ Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'.';console.error('debts listener',e)});
 })();
 }
+</script>
+<script>
+/* Ẩn thanh thao tác khi bàn phím ảo đang mở. */
+(()=>{
+  const eligible=el=>el instanceof HTMLElement&&el.matches('textarea,input:not([type="date"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"])');
+  const vv=window.visualViewport;
+  let focused=false,keyboard=false,baseline=vv?vv.height:window.innerHeight,blurTimer=0;
+  const render=()=>document.body.classList.toggle('keyboard-open',focused&&keyboard);
+  const measure=()=>{
+    if(!vv)return;
+    const height=vv.height;
+    if(height<baseline-120)keyboard=true;
+    else{
+      keyboard=false;
+      if(!focused||height>=baseline-80)baseline=Math.max(baseline,height);
+    }
+    render();
+  };
+  document.addEventListener('focusin',e=>{
+    if(blurTimer)clearTimeout(blurTimer);
+    focused=eligible(e.target);
+    render();
+    if(focused)measure();
+  });
+  document.addEventListener('focusout',()=>{
+    if(blurTimer)clearTimeout(blurTimer);
+    blurTimer=setTimeout(()=>{
+      focused=eligible(document.activeElement);
+      if(!focused){keyboard=false;if(vv)baseline=Math.max(baseline,vv.height);}
+      render();
+    },90);
+  });
+  if(vv)vv.addEventListener('resize',measure);
+  window.addEventListener('resize',()=>{
+    if(!vv){if(!eligible(document.activeElement))baseline=window.innerHeight;render();}
+    else measure();
+  });
+  render();
+})();
 </script>
 <script>if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 </body>
