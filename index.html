@@ -556,6 +556,13 @@ function openDate(d){
   const r=records[d],dr=ls.get('draft:'+d);
   const pend=dr&&dr.date===d&&dr.dirty;
   cur=pend?JSON.parse(JSON.stringify(dr)):(r?JSON.parse(JSON.stringify({date:d,counts:r.counts,bank:r.bank||0,others:r.others||[],note:r.note||'',goods:r.goods||[]})):(dr&&dr.date===d?dr:blank(d)));
+  // Nếu bản nháp đã trùng hoàn toàn với bản trên máy chủ thì lần lưu thực tế
+  // đã thành công; gỡ cờ xung đột cũ còn sót trong localStorage một cách an toàn.
+  if(pend&&r&&key(dr)===key(r)){
+    conflicts[d]=false;ls.set('conflict:'+d,false);
+    baseAt[d]=Number(r.at)||0;lastSaved[d]=key(r);saveTimes[d]=Date.now();
+    ls.set('draft:'+d,Object.assign({},dr,{dirty:false,baseAt:baseAt[d]}));
+  }
   delete cur.dirty;
   DEN.forEach(x=>cur.counts[x]=cur.counts[x]||0);
   cur.goods=padG(cur.goods);
@@ -1145,6 +1152,20 @@ $('role').textContent='Đang tải…';
     });
     const latest=records[cur.date];
     const currentChanged=key(previous||blank(cur.date))!==key(latest||blank(cur.date));
+    // Cờ xung đột có thể còn lưu từ lần báo nhầm trước. Chỉ tự gỡ khi
+    // nội dung bản nháp khớp 100% với tài liệu máy chủ, không có nguy cơ ghi đè.
+    if(wasLoaded&&conflicts[cur.date]&&latest){
+      const savedKey=key(latest),draft=ls.get('draft:'+cur.date);
+      if(key(cur)===savedKey||(draft&&draft.date===cur.date&&key(draft)===savedKey)){
+        conflicts[cur.date]=false;ls.set('conflict:'+cur.date,false);
+        baseAt[cur.date]=Number(latest.at)||0;lastSaved[cur.date]=savedKey;
+        saveTimes[cur.date]=Date.now();
+        if(draft&&draft.date===cur.date)
+          ls.set('draft:'+cur.date,Object.assign({},draft,{dirty:false,baseAt:baseAt[cur.date]}));
+        if(key(cur)===savedKey)refreshSaveLabel();
+        setStatus();
+      }
+    }
     if(!loaded&&!snap.metadata.fromCache){
       loaded=true;openDate(cur.date);toast('Đã kết nối, đang lưu số còn chờ');
     }else if(wasLoaded&&currentChanged&&!conflicts[cur.date]){
