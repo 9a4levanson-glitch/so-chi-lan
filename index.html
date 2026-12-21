@@ -458,7 +458,7 @@ const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
 let saveTimer=null,saving=false,again=null,lastSaved={},openedExisting=false,editedOnce=false;
 function saveLbl(t){$('save').textContent=t}
-function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(flush,1500)}
+function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(flush,400)}
 function flush(){clearTimeout(saveTimer);saveTimer=null;if(!canSaveDate(cur.date)||(db&&!loaded))return Promise.resolve();return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
   const k=key(r),prev=records[r.date];
@@ -469,17 +469,26 @@ async function persist(r){
   saving=true;saveLbl('Đang lưu…');
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
   const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
+  let saved=false;
   try{
     if(db)await db.doc('days/'+r.date).set(rec);
     records[r.date]=rec;if(!db)ls.set('local:days',records);
     lastSaved[r.date]=k;if(r.date===cur.date&&openedExisting)editedOnce=true;
     if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false}));
-    const t=new Date();saveLbl('Đã tự lưu lúc '+pad(t.getHours())+':'+pad(t.getMinutes()));
+    const t=new Date();saveLbl('Đã lưu lên sổ lúc '+pad(t.getHours())+':'+pad(t.getMinutes()));
     $('del').hidden=!(role==='manager'&&records[cur.date]);
-    return true;
-  }catch(e){saveLbl('Chưa lưu được, bấm để thử lại');toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));return false}
-  saving=false;
-  if(again){const a=again;again=null;persist(a)}
+    saved=true;
+  }catch(e){
+    saveLbl('Chưa lưu được, bấm để thử lại');
+    toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));
+  }finally{
+    saving=false;
+    const pending=again;again=null;
+    if(pending&&key(pending)!==lastSaved[pending.date]){
+      Promise.resolve().then(()=>persist(pending));
+    }
+  }
+  return saved;
 }
 $('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa tải được dữ liệu chung; chưa thể lưu an toàn');return}lastSaved[cur.date]=null;const ok=await flush();if(ok)toast('Đã lưu sổ '+fmtDate(cur.date))};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
