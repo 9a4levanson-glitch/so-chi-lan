@@ -660,19 +660,40 @@ async function persist(r){
   }
 }
 $('save').onclick=async()=>{if(!canSave())return;if(db&&!loaded){toast('Chưa tải được dữ liệu chung; chưa thể lưu an toàn');return}delete saveErrors[cur.date];lastSaved[cur.date]=null;const ok=await flush();if(ok)toast((db?'Đã đồng bộ sổ ':'Đã lưu trên thiết bị sổ ')+fmtDate(cur.date))};
+function preserveCurrentDraft(){
+  if(!cur||!cur.date||!canSaveDate(cur.date)||conflicts[cur.date])return;
+  const k=key(cur);
+  if(lastSaved[cur.date]===k)return;
+  const hasContent=DEN.some(d=>(+cur.counts?.[d]||0)!==0)||(+cur.bank||0)!==0||clean(cur.others).length>0||!!cur.note||gSum(cur)>0;
+  if(!hasContent&&!ls.get('draft:'+cur.date)?.dirty)return;
+  try{
+    ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
+  }catch(e){console.warn('Không thể giữ bản nhập cục bộ:',e&&e.message)}
+}
+function resumePendingDraft(){
+  if(!cur||!cur.date||!canSaveDate(cur.date))return;
+  const d=cur.date,dr=ls.get('draft:'+d);
+  if(!dr||!dr.dirty||conflicts[d]||(db&&!loaded))return;
+  // Dùng openDate để đối chiếu baseAt với máy chủ trước khi cho phép tự lưu.
+  openDate(d);
+}
 addEventListener('online',()=>{
   if(!db||!loaded)return;
-  const draft=ls.get('draft:'+cur.date);
-  if(draft&&draft.dirty&&canSaveDate(cur.date)&&!conflicts[cur.date]){
-    cur=JSON.parse(JSON.stringify(draft));
-    delete cur.dirty;
-    toast('Đã có mạng trở lại · đang đồng bộ bản nhập');
-    queueSave();
+  const d=cur.date,dr=ls.get('draft:'+d);
+  if(dr&&dr.dirty&&!conflicts[d]){
+    resumePendingDraft();
+    if(!conflicts[d])toast('Đã có mạng trở lại · đang kiểm tra và đồng bộ bản nhập');
   }
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
-addEventListener('pagehide',()=>flush());
-addEventListener('beforeunload',()=>{flush()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    // Không trông chờ giao dịch mạng hoàn tất khi trình duyệt chuyển nền.
+    if(saveTimer){clearTimeout(saveTimer);saveTimer=null}
+    preserveCurrentDraft();
+  }else resumePendingDraft();
+});
+addEventListener('pagehide',preserveCurrentDraft);
+addEventListener('beforeunload',preserveCurrentDraft);
 $('del').onclick=async()=>{
   const b=$('del');
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Bấm lần nữa để xoá';setTimeout(()=>{b.dataset.sure='';b.textContent='Xoá'},3000);return}
