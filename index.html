@@ -490,9 +490,14 @@ async function persist(r){
     return true;
   }catch(e){
     if(e&&e.message==='SO_CONFLICT'){
+      if(again&&again.date===r.date){
+        ls.set('draft:'+r.date,Object.assign({},again,{dirty:true}));
+        again=null;
+      }else{
+        ls.set('draft:'+r.date,Object.assign({},cur.date===r.date?cur:r,{dirty:true}));
+      }
       conflicts[r.date]=true;
       ls.set('conflict:'+r.date,true);
-      ls.set('draft:'+r.date,Object.assign({},r,{dirty:true}));
       saveLbl('Xung đột dữ liệu · chưa ghi đè');
       const st=$('status');st.hidden=false;st.textContent='Ngày này vừa được tài khoản khác thay đổi. Ứng dụng đã chặn ghi đè để bảo vệ dữ liệu. Bản bạn đang nhập vẫn được giữ trên thiết bị; hãy tải lại bản mới nhất và đối chiếu trước khi nhập lại.';
       toast('Phát hiện người khác vừa sửa ngày này. Đã chặn ghi đè.');
