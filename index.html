@@ -630,7 +630,32 @@ function renderDebt(){
   if(user&&actorIds.length)user.profiles(actorIds).then(ps=>document.querySelectorAll('[data-actor]').forEach(el=>{const n=ps?.[el.dataset.actor]?.name;if(n)el.textContent=n})).catch(()=>{});
 }
 function showUndo(t,fn){dUndo=fn;$('dUndoTxt').textContent=t;$('dUndoBar').hidden=false;clearTimeout(showUndo.t);showUndo.t=setTimeout(()=>{$('dUndoBar').hidden=true;dUndo=null},8000)}
-async function putDebt(x){if(db)await db.doc('debts/'+x.id).set(x);debts[x.id]=x;if(!db)ls.set('local:debts',debts)}
+function debtMatches(a,b){
+  if(!a||!b)return a===b;
+  return ['id','who','amt','at','date','paid','paidAt','by','type','side'].every(k=>(a[k]??null)===(b[k]??null));
+}
+async function putDebt(x,expected=debts[x.id]){
+  if(db){
+    await db.runTransaction(async tx=>{
+      const ref=db.doc('debts/'+x.id),snap=await tx.get(ref);
+      if(expected){
+        if(!snap.exists||!debtMatches(snap.data(),expected))throw new Error('DEBT_CONFLICT');
+      }else if(snap.exists)throw new Error('DEBT_CONFLICT');
+      tx.set(ref,x);
+    });
+  }
+  debts[x.id]=x;if(!db)ls.set('local:debts',debts);
+}
+async function removeDebt(x){
+  if(db){
+    await db.runTransaction(async tx=>{
+      const ref=db.doc('debts/'+x.id),snap=await tx.get(ref);
+      if(!snap.exists||!debtMatches(snap.data(),x))throw new Error('DEBT_CONFLICT');
+      tx.delete(ref);
+    });
+  }
+  delete debts[x.id];if(!db)ls.set('local:debts',debts);
+}
 async function addDebt(){
   if(!canDebt()||dBusy)return;
   const who=$('dWho').value.trim().replace(/\s+/g,' '),amt=num($('dAmt').value);
@@ -658,10 +683,10 @@ $('v-debt').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.dpaid){
     const x=debts[b.dataset.dpaid];if(!x||!sure(b,'Bấm lần nữa để xác nhận đã trả','Đã trả'))return;
-    try{await putDebt({...x,paid:true,paidAt:Date.now(),paidBy:me||''});renderDebt();showUndo(x.who+' đã trả '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast('Lưu không được, kiểm tra mạng')}
+    try{await putDebt({...x,paid:true,paidAt:Date.now(),paidBy:me||''});renderDebt();showUndo(x.who+' đã trả '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Hãy tải lại sổ nợ trước khi thao tác.':'Lưu không được, kiểm tra mạng')}
   }else if(b.dataset.ddel){
     const x=debts[b.dataset.ddel];if(!x||!sure(b,'Xoá?','Xoá'))return;
-    try{if(db)await db.doc('debts/'+x.id).delete();delete debts[x.id];if(!db)ls.set('local:debts',debts);renderDebt();showUndo('Đã xoá: '+x.who+' '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast('Không xoá được')}
+    try{await removeDebt(x);renderDebt();showUndo('Đã xoá: '+x.who+' '+vnd(x.amt),async()=>{await putDebt(x);renderDebt()})}catch(err){toast(err?.message==='DEBT_CONFLICT'?'Khoản nợ vừa được tài khoản khác thay đổi. Đã chặn thao tác xóa.':'Không xoá được')}
   }
 });
 $('dUndoBtn').onclick=async()=>{const fn=dUndo;if(!fn)return;$('dUndoBar').hidden=true;dUndo=null;try{await fn();toast('Đã hoàn tác')}catch(e){toast('Không hoàn tác được')}};
