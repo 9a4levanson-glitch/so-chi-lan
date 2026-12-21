@@ -367,7 +367,7 @@ function soPerfMark(key,label,detail=''){
     document.body.appendChild(panel);
   }
   const rows=document.getElementById('soPerfRows');
-  const labels=[['sdk','Firebase SDK tải xong'],['user','Có user đăng nhập'],['persistence','enablePersistence xong'],['days','Snapshot days đầu tiên từ máy chủ']];
+  const labels=[['sdk','Firebase SDK tải xong'],['user','Có user đăng nhập'],['persistence','enablePersistence xong'],['days','Snapshot days đầu tiên từ máy chủ'],['daysGet','daysQuery.get trả về']];
   rows.innerHTML=labels.map(([k,l])=>'<div>'+l+': <b>'+(soPerfMarks[k]?soPerfMarks[k].ms+' ms'+(soPerfMarks[k].detail?' · '+soPerfMarks[k].detail:''):'đang chờ')+'</b></div>').join('');
 }
 const FB_ROOTS = ['lethuylan021172@gmail.com','thai99cpr@gmail.com','9a4levanson@gmail.com'];
@@ -1224,6 +1224,8 @@ $('role').textContent='Đang tải…';
     s.textContent='Đang tải sổ ngày trực tiếp từ máy chủ Firestore… Số đang nhập vẫn được giữ trên máy.';
     try{
       const snap=await daysQuery.get({source:'server'});
+      soPerfMark('daysGet','daysQuery.get trả về');
+      if(loaded)return;
       const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});
       records=r;loaded=true;clearTimeout(timer);
       openDate(cur.date);setStatus();if(!$('v-log').hidden)renderLog();
@@ -1234,7 +1236,7 @@ $('role').textContent='Đang tải…';
       s.textContent='Không tải được sổ ngày từ máy chủ ('+code+'). Dữ liệu đang nhập vẫn được giữ trên máy, chưa lên sổ.';
       console.error('Firestore server bootstrap',e);
     }
-  },10000);
+  },0);
   db.doc('app/config').onSnapshot(snap=>{
     const d=snap.exists?snap.data():null;
     if(d){cfg={...DEF,...(d.settings||{}),targets:{...DEF.targets,...(d.settings?.targets||{})},caps:{...DEF.caps,...(d.settings?.caps||{})}};members={...(d.members||{})}}
