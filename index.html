@@ -362,11 +362,11 @@ function ensureFirebaseSdk(){
   if(!window.firebase?.apps)sources.push('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
   if(typeof window.firebase?.auth!=='function')sources.push('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
   if(typeof window.firebase?.firestore!=='function')sources.push('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
-  firebaseSdkLoadPromise=sources.reduce((chain,src)=>chain.then(()=>new Promise((resolve,reject)=>{
-    const script=document.createElement('script');script.src=src;script.async=true;
+  firebaseSdkLoadPromise=Promise.all(sources.map(src=>new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=src;script.async=false;
     script.onload=resolve;script.onerror=()=>reject(new Error('Không tải được thư viện Firebase'));
     document.head.appendChild(script);
-  })),Promise.resolve());
+  })));
   return firebaseSdkLoadPromise;
 }
 window.claude = {
@@ -375,15 +375,15 @@ window.claude = {
     await ensureFirebaseSdk();
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     const auth = firebase.auth(), fs = firebase.firestore();
-    try { fs.settings({experimentalForceLongPolling:true, useFetchStreams:false, merge:true}); } catch(e) {}
+    try { fs.settings({experimentalAutoDetectLongPolling:true, merge:true}); } catch(e) {}
     try { await fs.enablePersistence({synchronizeTabs:true}); } catch(e) {}
     const u = await new Promise(res => {
       const off = auth.onAuthStateChanged(x => { if (x) { off(); res(x); } else showLogin(auth, res); });
     });
     document.getElementById('fbLogin')?.remove();
     renderAccountControls(auth,u);
-    try { await fs.doc('users/'+u.uid).set({name:u.displayName||u.email, email:(u.email||'').toLowerCase(), at:Date.now()}, {merge:true}); }
-    catch(e) { console.warn('Không cập nhật được hồ sơ người dùng:', e && (e.code||e.message)); }
+    fs.doc('users/'+u.uid).set({name:u.displayName||u.email, email:(u.email||'').toLowerCase(), at:Date.now()}, {merge:true})
+      .catch(e => console.warn('Không cập nhật được hồ sơ người dùng:', e && (e.code||e.message)));
     if (name === 'db') return fs;
     const email = (u.email||'').toLowerCase();
     // Cache hồ sơ ngắn hạn trong phiên và gộp các lần đọc cùng UID đang chạy.
