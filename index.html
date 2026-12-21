@@ -450,7 +450,7 @@ $('restoreFile').onchange=async e=>{
   try{
     const data=JSON.parse(await file.text());
     if(data?.format!=='so-chi-lan-backup'||data.version!==1||!data.days||!data.debts||typeof data.days!=='object'||typeof data.debts!=='object')throw new Error('Tệp không đúng định dạng sao lưu Sổ của chị Lan');
-    const dayEntries=Object.entries(data.days).filter(([id,r])=>/^\\d{4}-\\d{2}-\\d{2}$/.test(id)&&r&&r.date===id);
+    const dayEntries=Object.entries(data.days).filter(([id,r])=>/^\d{4}-\d{2}-\d{2}$/.test(id)&&r&&r.date===id);
     const debtEntries=Object.entries(data.debts).filter(([id,r])=>/^[A-Za-z0-9_-]{1,128}$/.test(id)&&r&&r.id===id&&typeof r.who==='string'&&Number.isFinite(Number(r.amt)));
     if(dayEntries.length!==Object.keys(data.days).length||debtEntries.length!==Object.keys(data.debts).length)throw new Error('Tệp có bản ghi không hợp lệ; chưa khôi phục dữ liệu nào');
     if(!confirm('Tệp có '+dayEntries.length+' ngày sổ và '+debtEntries.length+' khoản nợ. Ứng dụng chỉ thêm mục chưa tồn tại, không ghi đè mục cũ. Tiếp tục?'))return;
