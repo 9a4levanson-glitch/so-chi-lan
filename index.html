@@ -516,14 +516,15 @@ $('restoreFile').onchange=async e=>{
   e.target.value='';
   if(!db||!loaded||!isAdmin){toast('Cần đăng nhập tài khoản quản lý và kết nối dữ liệu chung');return}
   if(file.size>50*1024*1024){toast('Tệp sao lưu lớn hơn giới hạn 50 MB');return}
+  let restoreStarted=false,restoreDone=0,restoreTotal=0;
   try{
     const data=JSON.parse(await file.text());
-    if(data?.format!=='so-chi-lan-backup'||data.version!==1||!data.days||!data.debts||typeof data.days!=='object'||typeof data.debts!=='object')throw new Error('Tệp không đúng định dạng sao lưu Sổ của chị Lan');
+    if(data?.format!=='so-chi-lan-backup'||data.version!==1||data.project!=='so-chi-lan'||!data.days||!data.debts||typeof data.days!=='object'||Array.isArray(data.days)||typeof data.debts!=='object'||Array.isArray(data.debts))throw new Error('Tệp không đúng định dạng hoặc không thuộc dự án Sổ của chị Lan');
     const validDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
     const validAmount=n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
     const validRows=a=>a==null||(Array.isArray(a)&&a.every(o=>o&&typeof o==='object'&&!Array.isArray(o)&&typeof (o.t??'')==='string'&&validAmount(o.a??0)));
     const dayEntries=Object.entries(data.days).filter(([id,r])=>validDate(id)&&r&&typeof r==='object'&&!Array.isArray(r)&&r.date===id&&r.counts&&typeof r.counts==='object'&&!Array.isArray(r.counts)&&DEN.every(d=>r.counts[d]==null||validAmount(r.counts[d]))&&(r.bank==null||validAmount(r.bank))&&(r.note==null||typeof r.note==='string')&&validRows(r.others)&&validRows(r.goods));
-    const debtEntries=Object.entries(data.debts).filter(([id,r])=>/^[A-Za-z0-9_-]{1,128}$/.test(id)&&r&&typeof r==='object'&&!Array.isArray(r)&&r.id===id&&typeof r.who==='string'&&r.who.trim().length>0&&r.who.length<=200&&Number.isSafeInteger(Number(r.amt))&&Number(r.amt)>0&&validDate(r.date));
+    const debtEntries=Object.entries(data.debts).filter(([id,r])=>/^[A-Za-z0-9_-]{1,128}$/.test(id)&&r&&typeof r==='object'&&!Array.isArray(r)&&r.id===id&&typeof r.who==='string'&&r.who.trim().length>0&&r.who.length<=200&&typeof r.amt==='number'&&Number.isSafeInteger(r.amt)&&r.amt>0&&validDate(r.date));
     if(dayEntries.length!==Object.keys(data.days).length||debtEntries.length!==Object.keys(data.debts).length)throw new Error('Tệp có bản ghi không hợp lệ; chưa khôi phục dữ liệu nào');
     if(!confirm('Tệp có '+dayEntries.length+' ngày sổ và '+debtEntries.length+' khoản nợ. Ứng dụng chỉ thêm mục chưa tồn tại, không ghi đè mục cũ. Tiếp tục?'))return;
     m.textContent='Đang kiểm tra dữ liệu hiện có trên máy chủ…';
@@ -532,6 +533,7 @@ $('restoreFile').onchange=async e=>{
       ...debtEntries.map(([id,data])=>({col:'debts',id,data}))
     ];
     let addedDays=0,addedDebts=0,skipped=0,done=0;
+    restoreStarted=true;restoreTotal=writes.length;
     for(let i=0;i<writes.length;i+=10){
       const results=await Promise.all(writes.slice(i,i+10).map(async w=>{
         const ref=db.collection(w.col).doc(w.id);
@@ -543,12 +545,12 @@ $('restoreFile').onchange=async e=>{
         })};
       }));
       results.forEach(x=>{if(x.inserted){if(x.col==='days')addedDays++;else addedDebts++}else skipped++});
-      done+=results.length;
+      done+=results.length;restoreDone=done;
       m.textContent='Đang khôi phục an toàn… '+done+'/'+writes.length+' mục';
     }
     m.textContent='Hoàn tất. Đã thêm '+addedDays+' ngày sổ và '+addedDebts+' khoản nợ; bỏ qua '+skipped+' mục đã tồn tại. Không ghi đè dữ liệu cũ.';
     toast('Khôi phục dữ liệu hoàn tất');
-  }catch(err){m.textContent='Khôi phục thất bại: '+(err&&err.message||'lỗi không rõ');toast('Không khôi phục được dữ liệu')}
+  }catch(err){m.textContent=(restoreStarted?'Quá trình bị gián đoạn ở '+restoreDone+'/'+restoreTotal+' mục. Có thể một phần dữ liệu đã được thêm; hãy chạy khôi phục lại để hoàn tất. Mục đã tồn tại sẽ tự động được bỏ qua. ':'Khôi phục thất bại: ')+(err&&err.message||'lỗi không rõ');toast(restoreStarted?'Khôi phục bị gián đoạn · có thể chạy lại an toàn':'Không khôi phục được dữ liệu')}
 };
   
 /* ---- sự kiện ---- */
