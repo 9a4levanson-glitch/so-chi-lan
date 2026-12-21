@@ -770,6 +770,8 @@ function canSaveDate(d){return role==='manager'||(role==='staff'&&d===today())}
 const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
 let saveTimer=null,saving=false,again=new Map(),lastSaved={},saveTimes={},saveErrors={},baseAt={},conflicts={},openedExisting=false,editedOnce=false;
+// Theo dõi lần ghi của chính thiết bị để không nhận nhầm snapshot của lần lưu vừa hoàn tất thành xung đột.
+let pendingWriteKeys={};
 let draftStorageWarned=false;
 function saveLbl(t){$('save').textContent=t}
 function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(conflicts[cur.date]){saveLbl('Xung đột dữ liệu · chưa ghi đè');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}if(saveErrors[cur.date]){saveLbl('Lỗi lưu · chạm để thử lại');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date],at=t?' lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'';saveLbl((db?'Đã đồng bộ':'Đã lưu trên thiết bị')+at);return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
@@ -801,6 +803,7 @@ async function persist(r){
   try{
     if(db){
       const ref=db.doc('days/'+r.date),expected=baseAt[r.date]??null;
+      pendingWriteKeys[r.date]=k;
       await db.runTransaction(async tx=>{
         const snap=await tx.get(ref);
         const actual=snap.exists?(Number(snap.data()?.at)||0):null;
@@ -851,6 +854,7 @@ async function persist(r){
     toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));
     return false;
   }finally{
+    if(pendingWriteKeys[r.date]===k)delete pendingWriteKeys[r.date];
     saving=false;
     const next=again.entries().next();
     if(!next.done){const [date,pending]=next.value;again.delete(date);if(!conflicts[date]&&key(pending)!==lastSaved[date])await persist(pending);}
@@ -1133,10 +1137,19 @@ $('role').textContent='Đang tải…';
       const previousKey=previous?key(previous):key(blank(cur.date));
       const latestKey=latest?key(latest):key(blank(cur.date));
       const localKey=key(cur);
-      if(localKey!==previousKey&&localKey!==latestKey){
+      const ownWrite=pendingWriteKeys[cur.date]&&latestKey===pendingWriteKeys[cur.date];
+      if(ownWrite){
+        // Snapshot này khớp chính xác với dữ liệu thiết bị vừa ghi thành công.
+        // Cập nhật mốc máy chủ cho các chỉnh sửa tiếp theo nhưng không mở lại form,
+        // vì người dùng có thể đã nhập thêm trong lúc lần lưu trước đang chạy.
+        baseAt[cur.date]=latest?(Number(latest.at)||0):null;
+        const draft=ls.get('draft:'+cur.date);
+        if(draft&&draft.date===cur.date&&draft.dirty)
+          ls.set('draft:'+cur.date,Object.assign({},draft,{baseAt:baseAt[cur.date]}));
+      }else if(localKey!==previousKey&&localKey!==latestKey){
         conflicts[cur.date]=true;ls.set('conflict:'+cur.date,true);
-        ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true}));
-        const st=$('status');st.hidden=false;st.textContent='Ngày này vừa được tài khoản khác thay đổi trong lúc bạn đang nhập. Bản nhập trên thiết bị được giữ lại và thao tác lưu đã bị khóa để tránh ghi đè.';
+        ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
+        const st=$('status');st.hidden=false;st.textContent='Ngày này vừa được cập nhật trên thiết bị khác. Bản nhập trên thiết bị này vẫn được giữ lại và thao tác lưu đã bị khóa để tránh ghi đè.';
         refreshSaveLabel();
       }else{
         conflicts[cur.date]=false;ls.set('conflict:'+cur.date,false);
