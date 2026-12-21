@@ -462,17 +462,19 @@ $('restoreFile').onchange=async e=>{
       ...debtEntries.map(([id,data])=>({col:'debts',id,data}))
     ];
     let addedDays=0,addedDebts=0,skipped=0,done=0;
-    for(const w of writes){
-      const ref=db.collection(w.col).doc(w.id);
-      const inserted=await db.runTransaction(async tx=>{
-        const snap=await tx.get(ref);
-        if(snap.exists)return false;
-        tx.set(ref,w.data);
-        return true;
-      });
-      if(inserted){if(w.col==='days')addedDays++;else addedDebts++}else skipped++;
-      done++;
-      if(done%10===0||done===writes.length)m.textContent='Đang khôi phục an toàn… '+done+'/'+writes.length+' mục';
+    for(let i=0;i<writes.length;i+=10){
+      const results=await Promise.all(writes.slice(i,i+10).map(async w=>{
+        const ref=db.collection(w.col).doc(w.id);
+        return {col:w.col,inserted:await db.runTransaction(async tx=>{
+          const snap=await tx.get(ref);
+          if(snap.exists)return false;
+          tx.set(ref,w.data);
+          return true;
+        })};
+      }));
+      results.forEach(x=>{if(x.inserted){if(x.col==='days')addedDays++;else addedDebts++}else skipped++});
+      done+=results.length;
+      m.textContent='Đang khôi phục an toàn… '+done+'/'+writes.length+' mục';
     }
     m.textContent='Hoàn tất. Đã thêm '+addedDays+' ngày sổ và '+addedDebts+' khoản nợ; bỏ qua '+skipped+' mục đã tồn tại. Không ghi đè dữ liệu cũ.';
     toast('Khôi phục dữ liệu hoàn tất');
