@@ -755,7 +755,7 @@ function renderDebt(){
 function showUndo(t,fn){dUndo=fn;$('dUndoTxt').textContent=t;$('dUndoBar').hidden=false;clearTimeout(showUndo.t);showUndo.t=setTimeout(()=>{$('dUndoBar').hidden=true;dUndo=null},8000)}
 function debtMatches(a,b){
   if(!a||!b)return a===b;
-  return ['id','who','amt','at','date','paid','paidAt','by','type','side'].every(k=>(a[k]??null)===(b[k]??null));
+  return ['id','who','amt','at','date','paid','paidAt','paidBy','by','type','side'].every(k=>(a[k]??null)===(b[k]??null));
 }
 async function putDebt(x,expected=debts[x.id]){
   if(db){
