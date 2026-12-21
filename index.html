@@ -751,7 +751,7 @@ $('role').textContent='Đang tải…';
   try{isRoot=!!(await user?.isOwner())}catch(e){}
   try{const p=await user?.me();const email=String(p?.email||firebase.auth().currentUser?.email||'').trim().toLowerCase();if(FB_ROOTS.includes(email)){isRoot=true;isAdmin=true}}catch(e){}
   if(isRootAccount()){isRoot=true;isAdmin=true;}
-  const daysQuery=db.collection('days').orderBy('date','desc').limit(1000);
+  const daysQuery=db.collection('days').orderBy('date','desc');
   const timer=setTimeout(async()=>{
     const s=$('status');s.hidden=false;
     s.textContent='Đang tải sổ ngày trực tiếp từ máy chủ Firestore… Số đang nhập vẫn được giữ trên máy.';
@@ -797,7 +797,7 @@ $('role').textContent='Đang tải…';
     }
     setStatus();if(!$('v-log').hidden)renderLog();
   },e=>{clearTimeout(timer);const s=$('status');s.hidden=false;s.textContent='Lỗi đọc dữ liệu chung: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Chụp màn hình gửi người làm app.'});
-  db.collection('debts').orderBy('date','desc').limit(3000).onSnapshot(snap=>{
+  db.collection('debts').orderBy('date','desc').onSnapshot(snap=>{
     const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id&&typeof v.date==='string')r[v.id]=v});debts=r;
     if(!$('v-debt').hidden)renderDebt();
   },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc sổ nợ Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'.';console.error('debts listener',e)});
