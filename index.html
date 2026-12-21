@@ -357,7 +357,7 @@ function openDate(d){
   delete cur.dirty;
   DEN.forEach(x=>cur.counts[x]=cur.counts[x]||0);
   cur.goods=padG(cur.goods);
-  openedExisting=!!r;editedOnce=false;if(r&&!pend)lastSaved[d]=key(r);
+  openedExisting=!!r;editedOnce=false;baseAt[d]=r?(Number(r.at)||0):null;conflicts[d]=false;if(r&&!pend)lastSaved[d]=key(r);
   fillForm();opening=false;setStatus();
   if(!$('v-debt').hidden)renderDebt();
   if(pend||(!r&&dr&&dr.date===d))queueSave();
@@ -456,13 +456,14 @@ $('saveSet').onclick=async()=>{
 function canSaveDate(d){return role==='manager'||(role==='staff'&&d===today())}
 const clean=a=>(a||[]).filter(o=>o.t||o.a).map(o=>({t:o.t||'',a:+o.a||0}));
 const key=r=>JSON.stringify([DEN.map(d=>+r.counts?.[d]||0),+r.bank||0,clean(r.others),r.note||'',clean(r.goods)]);
-let saveTimer=null,saving=false,again=null,lastSaved={},saveTimes={},openedExisting=false,editedOnce=false;
+let saveTimer=null,saving=false,again=null,lastSaved={},saveTimes={},baseAt={},conflicts={},openedExisting=false,editedOnce=false;
 function saveLbl(t){$('save').textContent=t}
-function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date];saveLbl(t?'Đã lưu lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'Đã lưu');return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
-function queueSave(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(()=>{saveTimer=null;flush()},1500)}
-function flush(){clearTimeout(saveTimer);saveTimer=null;if(!canSaveDate(cur.date)||(db&&!loaded)){refreshSaveLabel();return Promise.resolve(false)}return persist(JSON.parse(JSON.stringify(cur)))}
+function refreshSaveLabel(){if(!canSaveDate(cur.date))return;if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');return}if(conflicts[cur.date]){saveLbl('Xung đột dữ liệu · chưa ghi đè');return}if(saveTimer){saveLbl('Đang chờ lưu…');return}if(saving){saveLbl('Đang lưu lên máy chủ…');return}const k=key(cur);if(lastSaved[cur.date]===k){const t=saveTimes[cur.date];saveLbl(t?'Đã lưu lúc '+pad(new Date(t).getHours())+':'+pad(new Date(t).getMinutes()):'Đã lưu');return}saveLbl(records[cur.date]?'Có thay đổi chưa lưu':'Lưu ngay · tự động lưu khi nhập')}
+function queueSave(){if(!canSaveDate(cur.date))return;if(conflicts[cur.date]){refreshSaveLabel();return}if(db&&!loaded){saveLbl('Chưa kết nối · CHƯA lưu lên sổ');const s=$('status');s.hidden=false;s.textContent='Chưa kết nối được dữ liệu chung. Số bạn nhập được giữ trên máy và sẽ tự lưu vào sổ khi có mạng. Đừng xoá app hoặc xoá dữ liệu trình duyệt.';return}clearTimeout(saveTimer);saveLbl('Đang chờ lưu…');saveTimer=setTimeout(()=>{saveTimer=null;flush()},1500)}
+function flush(){clearTimeout(saveTimer);saveTimer=null;if(conflicts[cur.date]){refreshSaveLabel();return Promise.resolve(false)}if(!canSaveDate(cur.date)||(db&&!loaded)){refreshSaveLabel();return Promise.resolve(false)}return persist(JSON.parse(JSON.stringify(cur)))}
 async function persist(r){
   const k=key(r),prev=records[r.date];
+  if(conflicts[r.date]){refreshSaveLabel();return false}
   if(lastSaved[r.date]===k){refreshSaveLabel();return true}
   const c=calc(r);
   if(!prev&&c.total===0&&!gSum(r)&&!r.note){refreshSaveLabel();return true}
@@ -471,14 +472,30 @@ async function persist(r){
   const ed=(prev?.edits||0)+(openedExisting&&!editedOnce&&prev?1:0);
   const rec={date:r.date,counts:r.counts,bank:+r.bank||0,others:clean(r.others),note:r.note||'',goods:clean(r.goods),goodsTotal:gSum(r),cash:c.cash,total:c.total,revenue:c.revenue,profit:c.profit,keep:c.keep,float:cfg.float,rate:cfg.rate,by:me||'',at:Date.now(),created:prev?.created||prev?.at||Date.now(),edits:ed};
   try{
-    if(db)await db.doc('days/'+r.date).set(rec);
-    records[r.date]=rec;if(!db)ls.set('local:days',records);
+    if(db){
+      const ref=db.doc('days/'+r.date),expected=baseAt[r.date]??null;
+      await db.runTransaction(async tx=>{
+        const snap=await tx.get(ref);
+        const actual=snap.exists?(Number(snap.data()?.at)||0):null;
+        if(actual!==expected)throw new Error('SO_CONFLICT');
+        tx.set(ref,rec);
+      });
+    }
+    records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
     lastSaved[r.date]=k;saveTimes[r.date]=Date.now();if(r.date===cur.date&&openedExisting)editedOnce=true;
     if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false}));
     if(r.date===cur.date&&key(cur)===k)refreshSaveLabel();else if(r.date===cur.date)saveLbl('Có thay đổi mới · đang chờ lưu');
     $('del').hidden=!(role==='manager'&&records[cur.date]);
     return true;
   }catch(e){
+    if(e&&e.message==='SO_CONFLICT'){
+      conflicts[r.date]=true;
+      ls.set('draft:'+r.date,Object.assign({},r,{dirty:true}));
+      saveLbl('Xung đột dữ liệu · chưa ghi đè');
+      const st=$('status');st.hidden=false;st.textContent='Ngày này vừa được tài khoản khác thay đổi. Ứng dụng đã chặn ghi đè để bảo vệ dữ liệu. Bản bạn đang nhập vẫn được giữ trên thiết bị; hãy tải lại bản mới nhất và đối chiếu trước khi nhập lại.';
+      toast('Phát hiện người khác vừa sửa ngày này. Đã chặn ghi đè.');
+      return false;
+    }
     saveLbl('Chưa lưu được, bấm để thử lại');
     toast(e&&e.code==='permission-denied'?'Tài khoản chưa được cấp quyền ghi dữ liệu':(e&&e.code==='unavailable'?'Mất kết nối Firebase, dữ liệu chưa được lưu':'Lưu không được: '+((e&&e.code)||'lỗi Firebase')));
     return false;
