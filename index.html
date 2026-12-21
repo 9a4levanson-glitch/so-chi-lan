@@ -612,8 +612,14 @@ async function persist(r){
     }
     records[r.date]=rec;baseAt[r.date]=Number(rec.at)||0;if(!db)ls.set('local:days',records);
     lastSaved[r.date]=k;saveTimes[r.date]=Date.now();delete saveErrors[r.date];if(r.date===cur.date&&openedExisting)editedOnce=true;
-    if(r.date===cur.date&&key(cur)===k)ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false,baseAt:baseAt[r.date]??null}));
-    if(r.date===cur.date&&key(cur)===k)refreshSaveLabel();else if(r.date===cur.date)saveLbl('Có thay đổi mới · đang chờ lưu');
+    const localDraft=ls.get('draft:'+r.date);
+    if(localDraft&&localDraft.date===r.date&&localDraft.dirty&&key(localDraft)===k)
+      ls.set('draft:'+r.date,Object.assign({},localDraft,{dirty:false,baseAt:baseAt[r.date]??null}));
+    if(r.date===cur.date&&key(cur)===k){
+      ls.set('draft:'+r.date,Object.assign({},cur,{dirty:false,baseAt:baseAt[r.date]??null}));
+      refreshSaveLabel();
+    }else if(r.date===cur.date)saveLbl('Có thay đổi mới · đang chờ lưu');
+    if(!$('v-log').hidden)renderDraftRecovery();
     $('del').hidden=!(role==='manager'&&records[cur.date]);
     return true;
   }catch(e){
@@ -629,6 +635,7 @@ async function persist(r){
       saveLbl('Xung đột dữ liệu · chưa ghi đè');
       const st=$('status');st.hidden=false;st.textContent='Ngày này vừa được tài khoản khác thay đổi. Ứng dụng đã chặn ghi đè để bảo vệ dữ liệu. Bản bạn đang nhập vẫn được giữ trên thiết bị; hãy tải lại bản mới nhất và đối chiếu trước khi nhập lại.';
       toast('Phát hiện người khác vừa sửa ngày này. Đã chặn ghi đè.');
+      if(!$('v-log').hidden)renderDraftRecovery();
       if(confirm('Có dữ liệu mới từ tài khoản khác. Bạn có muốn tải bản mới nhất và bỏ phần chỉnh sửa đang nhập trên thiết bị này không? Bản đang nhập đã được giữ trong bộ nhớ tạm trước khi hỏi.')){
         try{
           const latest=await db.doc('days/'+r.date).get({source:'server'});
