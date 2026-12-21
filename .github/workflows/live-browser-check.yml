@@ -1,0 +1,80 @@
+name: Live browser checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-browser-check
+  cancel-in-progress: true
+
+jobs:
+  production-browsers:
+    name: Production · ${{ matrix.browser }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --no-save @playwright/test@1.56.1
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Run production browser checks
+        env:
+          CI: true
+          APP_BASE_URL: https://9a4levanson-glitch.github.io/so-chi-lan/
+        run: npx playwright test --project=${{ matrix.browser }}-desktop
+      - name: Upload browser report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report-${{ matrix.browser }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
+
+  mobile-browsers:
+    name: Production · mobile emulation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm init -y
+          npm install --no-save @playwright/test@1.56.1
+          npx playwright install --with-deps chromium webkit
+      - name: Run Android and iPhone emulation checks
+        env:
+          CI: true
+          APP_BASE_URL: https://9a4levanson-glitch.github.io/so-chi-lan/
+        run: npx playwright test --project=mobile-chrome --project=mobile-safari
+      - name: Upload mobile report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report-mobile
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
