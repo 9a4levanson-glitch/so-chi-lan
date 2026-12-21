@@ -87,6 +87,9 @@ jobs:
         run: |
           npm init -y
           npm install --no-save @playwright/test@1.56.1
+          # GitHub's hosted image may have a blocked optional Microsoft apt feed.
+          # Playwright browser dependencies are available from Ubuntu repositories.
+          sudo rm -f /etc/apt/sources.list.d/*microsoft*
           npx playwright install --with-deps chromium webkit
       - name: Run Android and iPhone emulation checks
         env:
