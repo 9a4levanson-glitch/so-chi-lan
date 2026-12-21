@@ -397,7 +397,7 @@ function renderDraftRecovery(){
       const k=localStorage.key(i);
       if(!k||!k.startsWith('draft:'))continue;
       const d=ls.get(k);
-      if(d&&d.dirty&&/^\\d{4}-\\d{2}-\\d{2}$/.test(d.date||'')&&k==='draft:'+d.date)
+      if(d&&d.dirty&&/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')&&k==='draft:'+d.date)
         drafts.push({date:d.date,conflict:!!(conflicts[d.date]||ls.get('conflict:'+d.date))});
     }
   }catch(e){}
