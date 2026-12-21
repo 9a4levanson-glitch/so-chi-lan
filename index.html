@@ -358,7 +358,13 @@ function update(){
   else m.push('<div class="msg ok">Đã chia đủ '+vnd(cfg.float)+'. Dòng màu cam là mệnh giá phải để nhiều hơn mức thường, do mệnh giá khác bị thiếu.</div>');
   $('keepMsg').innerHTML=m.join('');
   if(!opening){
-    const kept=ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:baseAt[cur.date]??null}));
+    // Khi đã phát hiện xung đột, giữ nguyên mốc máy chủ mà bản nháp được tạo từ đó.
+    // Không thay mốc cũ bằng phiên bản mới vừa tải, nếu không lần mở sau có thể
+    // hiểu nhầm bản nháp cũ là an toàn để tự đồng bộ.
+    const priorDraft=ls.get('draft:'+cur.date);
+    const preserveConflictBase=!!conflicts[cur.date]&&priorDraft&&priorDraft.date===cur.date&&Object.prototype.hasOwnProperty.call(priorDraft,'baseAt');
+    const draftBase=preserveConflictBase?priorDraft.baseAt:(baseAt[cur.date]??null);
+    const kept=ls.set('draft:'+cur.date,Object.assign({},cur,{dirty:true,baseAt:draftBase}));
     if(!kept&&!draftStorageWarned){toast('Không lưu được bản nháp trên điện thoại. Hãy giữ ứng dụng mở để đồng bộ lên máy chủ.');draftStorageWarned=true}
     else if(kept)draftStorageWarned=false;
   }
