@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<script>window.__soPerfStart=performance.now();</script>
 <title>Sổ của chị Lan</title>
 <meta name="description" content="Sổ bán hàng và sổ nợ của cửa hàng. Theo dõi tiền mặt, chuyển khoản, tiền lấy hàng, lợi nhuận và đồng bộ dữ liệu an toàn." />
 <style>
@@ -354,22 +353,6 @@ nav button[aria-current=true]{
 <script src="firebase-config.js"></script>
 <script>
 /* ===== KẾT NỐI FIREBASE (thay cho dữ liệu chung của Claude) ===== */
-const soPerfMarks={};
-function soPerfMark(key,label,detail=''){
-  if(soPerfMarks[key])return;
-  const ms=Math.round(performance.now()-(window.__soPerfStart||performance.now()));
-  soPerfMarks[key]={label,ms,detail};
-  let panel=document.getElementById('soPerfPanel');
-  if(!panel){
-    panel=document.createElement('aside');panel.id='soPerfPanel';
-    panel.style.cssText='position:fixed;z-index:20;top:8px;right:8px;left:8px;max-width:420px;margin:auto;padding:9px 11px;border:1px solid #888;border-radius:10px;background:rgba(20,22,28,.94);color:#fff;font:12px/1.55 system-ui,sans-serif;box-shadow:0 3px 14px #0004;pointer-events:none';
-    panel.innerHTML='<b>Đo thời gian khởi động (ms)</b><div id="soPerfRows"></div>';
-    document.body.appendChild(panel);
-  }
-  const rows=document.getElementById('soPerfRows');
-  const labels=[['sdk','Firebase SDK tải xong'],['user','Có user đăng nhập'],['persistence','enablePersistence xong'],['days','Snapshot days đầu tiên từ máy chủ'],['daysGet','daysQuery.get trả về']];
-  rows.innerHTML=labels.map(([k,l])=>'<div>'+l+': <b>'+(soPerfMarks[k]?soPerfMarks[k].ms+' ms'+(soPerfMarks[k].detail?' · '+soPerfMarks[k].detail:''):'đang chờ')+'</b></div>').join('');
-}
 const FB_ROOTS = ['lethuylan021172@gmail.com','thai99cpr@gmail.com','9a4levanson@gmail.com'];
 let firebaseSdkLoadPromise=null;
 function ensureFirebaseSdk(){
@@ -390,16 +373,14 @@ window.claude = {
   async use(name){
     if (typeof FIREBASE_CONFIG==='undefined'||String(FIREBASE_CONFIG.apiKey||'').startsWith('DÁN')) return null; // chưa cấu hình: chạy trên máy này
     await ensureFirebaseSdk();
-    soPerfMark('sdk','Firebase SDK tải xong');
-    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     const auth = firebase.auth(), fs = firebase.firestore();
     try { fs.settings({experimentalAutoDetectLongPolling:true, merge:true}); } catch(e) {}
-    try { await fs.enablePersistence({synchronizeTabs:true}); soPerfMark('persistence','enablePersistence xong','thành công'); } catch(e) { soPerfMark('persistence','enablePersistence xong','không bật được: '+(e&&e.code||'lỗi')); }
+    try { await fs.enablePersistence({synchronizeTabs:true}); } catch(e) {}
     const u = await new Promise(res => {
       const off = auth.onAuthStateChanged(x => { if (x) { off(); res(x); } else showLogin(auth, res); });
     });
-    soPerfMark('user','Có user đăng nhập');
-    document.getElementById('fbLogin')?.remove();
+        document.getElementById('fbLogin')?.remove();
     renderAccountControls(auth,u);
     fs.doc('users/'+u.uid).set({name:u.displayName||u.email, email:(u.email||'').toLowerCase(), at:Date.now()}, {merge:true})
       .catch(e => console.warn('Không cập nhật được hồ sơ người dùng:', e && (e.code||e.message)));
@@ -1224,8 +1205,7 @@ $('role').textContent='Đang tải…';
     s.textContent='Đang tải sổ ngày trực tiếp từ máy chủ Firestore… Số đang nhập vẫn được giữ trên máy.';
     try{
       const snap=await daysQuery.get({source:'server'});
-      soPerfMark('daysGet','daysQuery.get trả về');
-      if(loaded)return;
+            if(loaded)return;
       const r={};snap.docs.forEach(x=>{const v=x.data();if(v&&typeof v.date==='string')r[v.date]=v});
       records=r;loaded=true;clearTimeout(timer);
       openDate(cur.date);setStatus();if(!$('v-log').hidden)renderLog();
@@ -1243,8 +1223,7 @@ $('role').textContent='Đang tải…';
     applyRole();if(!$('v-set').hidden)renderSet();
   },e=>{const s=$('status');s.hidden=false;s.textContent='Lỗi đọc cấu hình/quyền Firebase: '+((e&&e.code)||(e&&e.message)||'không rõ')+'. Kiểm tra quyền app/config và Firestore Rules.';console.error('app/config listener',e)});
   daysQuery.onSnapshot(snap=>{
-    if(!snap.metadata.fromCache)soPerfMark('days','Snapshot days đầu tiên từ máy chủ');
-    if(snap.metadata.fromCache&&loaded)return; // Không để cache cũ ghi đè dữ liệu đã tải từ máy chủ.
+        if(snap.metadata.fromCache&&loaded)return; // Không để cache cũ ghi đè dữ liệu đã tải từ máy chủ.
     if(!snap.metadata.fromCache)clearTimeout(timer);
     const wasLoaded=loaded,previous=records[cur.date];
     const changes=snap.docChanges();
