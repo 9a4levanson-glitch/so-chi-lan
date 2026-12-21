@@ -1,14 +1,28 @@
-SỔ CỦA CHỊ LAN - CHẠY TRÊN GITHUB PAGES + FIREBASE
+SỔ CỦA CHỊ LAN - HƯỚNG DẪN VẬN HÀNH
 
-FILE: index.html (app), firebase-config.js (dán thông tin Firebase), import.html (nhập dữ liệu cũ, dùng 1 lần), firestore.rules (luật bảo mật)
+CÁC FILE CHÍNH
+- index.html: ứng dụng.
+- firebase-config.js: cấu hình kết nối Firebase (Firebase Web API key không phải mật khẩu; cần giới hạn Authorized domains và bảo vệ dữ liệu bằng Firestore Rules).
+- firestore.rules: quy tắc bảo mật Firestore.
+- sw.js, manifest.json, các icon: hỗ trợ cài ứng dụng PWA.
+- tests/: kiểm thử tự động.
 
-BƯỚC 1. Firebase: console.firebase.google.com > Add project > đặt tên > tạo.
-BƯỚC 2. Build > Firestore Database > Create database > chế độ Production > chọn vùng (asia-southeast1) > Enable.
-BƯỚC 3. Build > Authentication > Get started > Google > Enable > chọn email hỗ trợ > Save.
-BƯỚC 4. Project settings (bánh răng) > Your apps > biểu tượng </> (Web) > đặt tên > Register. Copy đoạn firebaseConfig, dán vào firebase-config.js.
-BƯỚC 5. Firestore > Rules > xoá hết, dán nội dung firestore.rules > Publish.
-BƯỚC 6. github.com > New repository > tên (vd so-chi-lan) > Public > Create. Add file > Upload files > tải lên index.html, firebase-config.js, import.html > Commit.
-BƯỚC 7. Repo > Settings > Pages > Source: Deploy from a branch > Branch: main, thư mục / (root) > Save. Chờ 1-2 phút, link: https://TÊN-GITHUB.github.io/so-chi-lan/
-BƯỚC 8. Firebase > Authentication > Settings > Authorized domains > Add domain > TÊN-GITHUB.github.io
-BƯỚC 9. Mở link/import.html > bấm nút nhập dữ liệu (bằng email toàn quyền) > thấy "XONG".
-BƯỚC 10. Mở link chính, đăng nhập Google, kiểm tra sổ. Vào Cài đặt > thêm nhân viên (họ phải mở app đăng nhập Google 1 lần trước).
+LƯU Ý BẢO MẬT
+- Không đưa dữ liệu bán hàng, bản sao lưu JSON, thông tin đăng nhập hoặc dữ liệu khách hàng lên kho GitHub công khai.
+- Công cụ nhập dữ liệu cũ đã được gỡ khỏi trang công khai. Không tạo lại trang import chứa dữ liệu thật.
+- Không thay đổi Firestore Rules hoặc quyền tài khoản khi chưa có kế hoạch kiểm tra và sao lưu.
+- Sao lưu dữ liệu từ chức năng Sao lưu trong ứng dụng và lưu tệp ở nơi riêng tư.
+
+THIẾT LẬP / KIỂM TRA
+1. Mở ứng dụng tại https://9a4levanson-glitch.github.io/so-chi-lan/
+2. Đăng nhập bằng tài khoản Google đã được cấp quyền.
+3. Chờ thông báo tải dữ liệu chung từ máy chủ hoàn tất trước khi nhập hoặc sửa số liệu.
+4. Sau khi lưu, kiểm tra trạng thái đã lưu; mở tài khoản/thiết bị khác để xác nhận dữ liệu đã đồng bộ.
+5. Nếu xuất hiện cảnh báo xung đột, không xóa dữ liệu trình duyệt và không ghi đè vội. Giữ nguyên bản nháp, chụp thông báo và kiểm tra dữ liệu trên tài khoản còn lại.
+6. Sao lưu định kỳ bằng Cài đặt > Sao lưu dữ liệu; giữ tệp sao lưu ở nơi riêng tư.
+
+GIAO DIỆN FIREBASE TIẾNG VIỆT
+Khi cần kiểm tra Firebase, dùng các mục Xác thực, Firestore Database, Quy tắc và Miền được phép. Chỉ thay đổi khi đã hiểu rõ ảnh hưởng và có bản sao lưu.
+
+KIỂM THỬ
+GitHub Actions tự chạy kiểm tra trình duyệt, giao diện di động, PWA và Lighthouse sau khi cập nhật mã. Các bài kiểm thử tự động này không thay thế việc thử đăng nhập và đồng bộ bằng hai tài khoản Firebase thật.
